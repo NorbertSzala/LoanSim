@@ -3,19 +3,31 @@
 import os
 from collections.abc import Callable
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths, QThreadPool, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QScrollArea, QTabWidget
 
+from loansim.analysis.comparison import ScenarioProjection, project_scenario
+from loansim.analysis.sensitivity import SensitivityGrid, evaluate_sensitivity
 from loansim.core.amortization import simulate
 from loansim.data.codec import ScenarioSnapshot
-from loansim.data.repository import SavedScenario, ScenarioRepository
+from loansim.data.repository import (
+    ComparisonSet,
+    SavedScenario,
+    SaveKind,
+    ScenarioRepository,
+    ScenarioSummary,
+)
+from loansim.gui.comparison_chart import Axis, Metric
+from loansim.gui.comparison_view import ComparisonView
 from loansim.gui.history_view import HistoryView
 from loansim.gui.results_view import ResultsView
 from loansim.gui.scenario_form import ScenarioForm
+from loansim.gui.sensitivity_view import SensitivityView
 from loansim.gui.strings import localize_core_error, tr
 from loansim.gui.worker import Task
 
@@ -41,6 +53,14 @@ class LoanSimWindow(QMainWindow):
         self._tasks: list[Task] = []
         self._generation = 0
         self._open_sequence = 0
+        self._history_sequence = 0
+        self._comparison_sequence = 0
+        self._set_open_sequence = 0
+        self._active_comparison_ids: tuple[str, ...] = ()
+        self._loaded_comparison_ids: tuple[str, ...] = ()
+        self._sensitivity_sequence = 0
+        self._sensitivity_input_revision = 0
+        self._sensitivity_record: SavedScenario | None = None
         self._loading = False
         self._dirty = False
         self._saving = False
@@ -64,6 +84,10 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.result_view, tr("tab_results"))
         self.history = HistoryView()
         self.tabs.addTab(self.history, tr("tab_history"))
+        self.comparison_view = ComparisonView()
+        self.tabs.addTab(self.comparison_view, tr("tab_comparison"))
+        self.sensitivity_view = SensitivityView()
+        self.tabs.addTab(self.sensitivity_view, tr("tab_sensitivity"))
         self.setCentralWidget(self.tabs)
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
@@ -71,6 +95,15 @@ class LoanSimWindow(QMainWindow):
         self.history.open_requested.connect(self._open)
         self.history.duplicate_requested.connect(self._duplicate)
         self.history.delete_requested.connect(self._delete)
+        self.history.compare_requested.connect(self._compare)
+        self.history.group_requested.connect(self._set_group)
+        self.history.labels_requested.connect(self._set_labels)
+        self.history.open_set_requested.connect(self._open_comparison_set)
+        self.history.delete_set_requested.connect(self._delete_comparison_set)
+        self.comparison_view.save_set_requested.connect(self._save_comparison_set)
+        self.history.sensitivity_requested.connect(self._show_sensitivity)
+        self.sensitivity_view.run_requested.connect(self._run_sensitivity)
+        self.sensitivity_view.inputs_changed.connect(self._sensitivity_inputs_changed)
         self._refresh_history()
 
     def _repository(self) -> ScenarioRepository:
@@ -269,7 +302,12 @@ class LoanSimWindow(QMainWindow):
         color = self.form.color.text()
         notes = self.form.notes.toPlainText()
         scenario_id = self.current_id
-        engine_version = self._snapshot_engine_version
+        engine_version = self._snapshot_engine_version if scenario_id is None else None
+        save_kind: SaveKind | None = (
+            None
+            if scenario_id is None
+            else ("metadata_only" if self._snapshot_engine_version is not None else "recalculated")
+        )
         generation = self._generation
 
         def save() -> SavedScenario:
@@ -280,6 +318,7 @@ class LoanSimWindow(QMainWindow):
                 snapshot,
                 scenario_id=scenario_id,
                 engine_version=engine_version,
+                save_kind=save_kind,
             )
 
         def saved(record: SavedScenario) -> None:
@@ -290,6 +329,7 @@ class LoanSimWindow(QMainWindow):
                 and self.current_snapshot is snapshot
             ):
                 self.current_id = record.id
+                self._snapshot_engine_version = record.engine_version
                 self._dirty = False
                 self.result_view.save_button.setEnabled(True)
             self.statusBar().showMessage(tr("scenario_saved"))
@@ -305,7 +345,222 @@ class LoanSimWindow(QMainWindow):
         self._run(save, saved, failed)
 
     def _refresh_history(self) -> None:
-        self._run(lambda: self._repository().list_scenarios(), self.history.set_scenarios)
+        self._history_sequence += 1
+        sequence = self._history_sequence
+
+        def load() -> tuple[tuple[ScenarioSummary, ...], tuple[ComparisonSet, ...]]:
+            repo = self._repository()
+            return repo.list_scenarios(), repo.list_comparison_sets()
+
+        def ready(items: tuple[tuple[ScenarioSummary, ...], tuple[ComparisonSet, ...]]) -> None:
+            if sequence != self._history_sequence:
+                return
+            scenarios, sets = items
+            self.history.set_scenarios(scenarios)
+            self.history.set_comparison_sets(sets)
+            selected = self._sensitivity_record
+            if selected is not None:
+                current = next((item for item in scenarios if item.id == selected.id), None)
+                if current is None:
+                    self._sensitivity_sequence += 1
+                    self._sensitivity_record = None
+                    self.sensitivity_view.mark_unavailable(tr("scenario_missing"))
+                elif current.modified_at != selected.modified_at:
+                    self._sensitivity_sequence += 1
+                    self._sensitivity_record = None
+                    self.sensitivity_view.mark_unavailable(tr("sensitivity_reloading"))
+                    self._show_sensitivity(current.id)
+            if (
+                self._active_comparison_ids
+                and self._loaded_comparison_ids == self._active_comparison_ids
+            ):
+                self._compare(self._active_comparison_ids, activate=False)
+
+        self._run(load, ready)
+
+    def _compare(
+        self,
+        scenario_ids: tuple[str, ...],
+        *,
+        activate: bool = True,
+        restored: ComparisonSet | None = None,
+    ) -> None:
+        if len(scenario_ids) < 2:
+            return
+        if activate and restored is None:
+            self._set_open_sequence += 1
+        self._active_comparison_ids = scenario_ids
+        self._comparison_sequence += 1
+        sequence = self._comparison_sequence
+        history_sequence = self._history_sequence
+
+        def load() -> tuple[tuple[SavedScenario, ...], tuple[ScenarioProjection, ...]]:
+            repo = self._repository()
+            records = tuple(repo.get(identifier) for identifier in scenario_ids)
+            available = tuple(record for record in records if record is not None)
+            return available, tuple(project_scenario(record) for record in available)
+
+        def ready(
+            loaded: tuple[tuple[SavedScenario, ...], tuple[ScenarioProjection, ...]],
+        ) -> None:
+            if sequence != self._comparison_sequence:
+                return
+            if history_sequence != self._history_sequence:
+                self._compare(scenario_ids, activate=activate, restored=restored)
+                return
+            records, projections = loaded
+            if restored is not None:
+                metric, axis, visible_ids = (
+                    cast(Metric, restored.metric),
+                    cast(Axis, restored.axis),
+                    restored.visible_ids,
+                )
+            elif self._loaded_comparison_ids == scenario_ids:
+                metric, axis, visible_ids = self.comparison_view.current_view_state()
+            else:
+                metric, axis, visible_ids = None, None, None
+            self._loaded_comparison_ids = scenario_ids
+            self.comparison_view.set_comparison(
+                records,
+                projections,
+                selected_ids=scenario_ids,
+                metric=metric,
+                axis=axis,
+                visible_ids=visible_ids,
+            )
+            if restored is not None:
+                self.comparison_view.set_name.setText(restored.name)
+            if activate:
+                self.tabs.setCurrentWidget(self.comparison_view)
+
+        self._run(load, ready, lambda message: self.statusBar().showMessage(message))
+
+    def _save_comparison_set(self, name: str, scenario_ids: tuple[str, ...]) -> None:
+        metric, axis, visible_ids = self.comparison_view.current_view_state()
+
+        def saved(_record: ComparisonSet) -> None:
+            self.statusBar().showMessage(tr("comparison_set_saved"))
+            self._refresh_history()
+
+        self._run(
+            lambda: self._repository().save_comparison_set(
+                name, scenario_ids, metric=metric, axis=axis, visible_ids=visible_ids
+            ),
+            saved,
+            lambda message: self.statusBar().showMessage(message),
+        )
+
+    def _open_comparison_set(self, set_id: str) -> None:
+        self._set_open_sequence += 1
+        sequence = self._set_open_sequence
+
+        def ready(saved: ComparisonSet | None) -> None:
+            if sequence != self._set_open_sequence:
+                return
+            if saved is None:
+                self.statusBar().showMessage(tr("comparison_set_missing"))
+            else:
+                self._compare(saved.scenario_ids, restored=saved)
+
+        def failed(message: str) -> None:
+            if sequence == self._set_open_sequence:
+                self.statusBar().showMessage(message)
+
+        self._run(
+            lambda: self._repository().get_comparison_set(set_id),
+            ready,
+            failed,
+        )
+
+    def _delete_comparison_set(self, set_id: str) -> None:
+        if (
+            QMessageBox.question(
+                self, tr("comparison_delete_title"), tr("comparison_delete_question")
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        self._run(
+            lambda: self._repository().delete_comparison_set(set_id),
+            lambda _value: self._refresh_history(),
+            lambda message: self.statusBar().showMessage(message),
+        )
+
+    def _set_group(self, scenario_id: str, group_name: str) -> None:
+        self._run(
+            lambda: self._repository().set_group(scenario_id, group_name),
+            lambda _saved: self._refresh_history(),
+            lambda message: self.statusBar().showMessage(message),
+        )
+
+    def _set_labels(self, scenario_id: str, labels: tuple[str, ...]) -> None:
+        self._run(
+            lambda: self._repository().set_labels(scenario_id, labels),
+            lambda _saved: self._refresh_history(),
+            lambda message: self.statusBar().showMessage(message),
+        )
+
+    def _show_sensitivity(self, scenario_id: str) -> None:
+        self._sensitivity_sequence += 1
+        sequence = self._sensitivity_sequence
+
+        def ready(record: SavedScenario | None) -> None:
+            if sequence != self._sensitivity_sequence:
+                return
+            if record is None:
+                self._sensitivity_record = None
+                self.sensitivity_view.mark_unavailable(tr("scenario_missing"))
+                self.statusBar().showMessage(tr("scenario_missing"))
+                return
+            self._sensitivity_record = record
+            self.sensitivity_view.set_scenario(record)
+            self.tabs.setCurrentWidget(self.sensitivity_view)
+
+        self._run(
+            lambda: self._repository().get(scenario_id),
+            ready,
+            lambda message: self.statusBar().showMessage(message),
+        )
+
+    def _run_sensitivity(
+        self, rates: tuple[Decimal, ...], monthly_extras: tuple[Decimal, ...]
+    ) -> None:
+        record = self._sensitivity_record
+        if record is None:
+            return
+        self._sensitivity_sequence += 1
+        sequence = self._sensitivity_sequence
+        input_revision = self._sensitivity_input_revision
+        self.sensitivity_view.run_button.setEnabled(False)
+
+        def ready(grid: SensitivityGrid) -> None:
+            if (
+                sequence == self._sensitivity_sequence
+                and input_revision == self._sensitivity_input_revision
+            ):
+                self.sensitivity_view.set_grid(grid)
+                self.sensitivity_view.run_button.setEnabled(True)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._sensitivity_sequence
+                and input_revision == self._sensitivity_input_revision
+            ):
+                self.sensitivity_view.show_error(message)
+                self.sensitivity_view.run_button.setEnabled(True)
+
+        self._run(
+            lambda: evaluate_sensitivity(
+                record.snapshot, rates=rates, monthly_extras=monthly_extras
+            ),
+            ready,
+            failed,
+        )
+
+    def _sensitivity_inputs_changed(self) -> None:
+        self._sensitivity_input_revision += 1
+        if self._sensitivity_record is not None:
+            self.sensitivity_view.run_button.setEnabled(True)
 
     def _open(self, scenario_id: str) -> None:
         if (

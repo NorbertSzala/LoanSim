@@ -2,6 +2,7 @@
 
 from collections.abc import Callable
 from dataclasses import replace
+from importlib.metadata import version
 from pathlib import Path
 from threading import Event
 from time import sleep
@@ -16,7 +17,7 @@ from loansim.core.amortization import simulate as real_simulate
 from loansim.core.models import Charge, LoanTerms, OverpaymentPlan
 from loansim.core.rates import RatePlan
 from loansim.data.codec import ScenarioSnapshot
-from loansim.data.repository import SavedScenario, ScenarioRepository
+from loansim.data.repository import SavedScenario, SaveKind, ScenarioRepository
 from loansim.gui import main_window
 from loansim.gui.main_window import create_window
 
@@ -258,6 +259,7 @@ def test_late_save_cannot_replace_the_opened_scenario(
         *,
         scenario_id: str | None = None,
         engine_version: str | None = None,
+        save_kind: SaveKind | None = None,
     ) -> SavedScenario:
         if name == window.form.name.text():
             entered_save.set()
@@ -270,6 +272,7 @@ def test_late_save_cannot_replace_the_opened_scenario(
             saved_snapshot,
             scenario_id=scenario_id,
             engine_version=engine_version,
+            save_kind=save_kind,
         )
 
     monkeypatch.setattr(ScenarioRepository, "save", delayed_save)
@@ -305,6 +308,67 @@ def test_resaving_reopened_result_preserves_its_engine_version(tmp_path: Path) -
     assert saved is not None
     assert saved.engine_version == "0.0.9"
     assert saved.snapshot.result == snapshot.result
+    window.close()
+
+
+def test_recalculating_unchanged_result_stamps_current_engine_version(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    db = tmp_path / "history.sqlite3"
+    window = create_window(db_path=db)
+    snapshot = _prepared_snapshot(app, window)
+    original = ScenarioRepository(db).save(
+        "Older result", "#3355AA", "", snapshot, engine_version="0.0.9"
+    )
+    window._dirty = False
+    window._open(original.id)
+    _until(app, lambda: window.current_id == original.id and not window._tasks)
+
+    window._calculate()
+    _until(
+        app,
+        lambda: (
+            window.current_snapshot is not None
+            and window._snapshot_engine_version is None
+            and not window._tasks
+        ),
+    )
+    assert window.current_snapshot is not None
+    assert window.current_snapshot.result == original.snapshot.result
+    window._save()
+    _until(app, lambda: not window._saving and not window._tasks)
+
+    saved = ScenarioRepository(db).get(original.id)
+    assert saved is not None and saved.engine_version == version("loansim")
+    window.close()
+
+
+def test_metadata_edit_after_fresh_save_keeps_calculation_version(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import loansim.data.repository as repository_module
+
+    app = QApplication.instance() or QApplication([])
+    db = tmp_path / "history.sqlite3"
+    window = create_window(db_path=db)
+    _prepared_snapshot(app, window)
+    window._calculate()
+    _until(app, lambda: window.current_snapshot is not None and not window._tasks)
+    window._save()
+    _until(app, lambda: window.current_id is not None and not window._tasks)
+    scenario_id = window.current_id
+    assert scenario_id is not None
+    initial = ScenarioRepository(db).get(scenario_id)
+    assert initial is not None and initial.engine_version == version("loansim")
+
+    monkeypatch.setattr(repository_module, "version", lambda _package: "0.2.0")
+    window.form.notes.setPlainText("Metadata only")
+    window._save()
+    _until(app, lambda: not window._saving and not window._tasks)
+
+    updated = ScenarioRepository(db).get(scenario_id)
+    assert updated is not None
+    assert updated.notes == "Metadata only"
+    assert updated.engine_version == initial.engine_version
     window.close()
 
 

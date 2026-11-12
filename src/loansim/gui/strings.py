@@ -1,6 +1,7 @@
 """Small presentation catalog; widgets use keys so English can be added later."""
 
 import re
+from decimal import Decimal
 
 PL = {
     "app_name": "LoanSim",
@@ -8,6 +9,8 @@ PL = {
     "tab_simulation": "Symulacja",
     "tab_results": "Wyniki",
     "tab_history": "Historia",
+    "tab_comparison": "Porównanie",
+    "tab_sensitivity": "Wrażliwość",
     "scenario": "Scenariusz",
     "default_scenario_name": "Nowa symulacja",
     "name": "Nazwa",
@@ -85,12 +88,138 @@ PL = {
     "open": "Otwórz",
     "duplicate": "Utwórz kopię",
     "delete": "Usuń",
+    "compare": "Porównaj wybrane",
+    "group_all": "Wszystkie grupy",
+    "group_ungrouped": "Bez grupy",
+    "group_placeholder": "Nazwa grupy (puste usuwa przypisanie)",
+    "group_assign": "Przypisz grupę",
+    "sensitivity_open": "Mapa wrażliwości",
     "history_item": "{name} — {modified_at}",
     "history_tooltip": "ID: {id}; utworzono: {created_at}",
     "copy_suffix": "{name} (kopia)",
     "balance_chart_name": "Wykres pozostałego kapitału w PLN",
     "balance_table_name": "Wartości wykresu salda",
     "balance_headers": "Okres|Pozostały kapitał (PLN)|Data",
+    "comparison_chart_name": "Wykres porównania scenariuszy",
+    "comparison_table_name": "Wartości porównania scenariuszy",
+    "comparison_table_headers": "Scenariusz|Okres|Data|Wartość|Źródło stopy",
+    "comparison_visibility_name": "Pokazywane scenariusze",
+    "comparison_pattern_solid": "linia ciągła",
+    "comparison_pattern_dash": "linia przerywana",
+    "comparison_pattern_dot": "linia kropkowana",
+    "comparison_pattern_dash_dot": "linia kreska-kropka",
+    "comparison_pattern_custom": "wzór linii {number}",
+    "comparison_metric_label": "Wielkość na wykresie:",
+    "comparison_axis_label": "Oś pozioma:",
+    "comparison_axis_period": "Miesiąc kredytu",
+    "comparison_axis_date": "Data kalendarzowa",
+    "comparison_axis_range": "{axis}: {start} — {end}",
+    "comparison_axis_no_data": "N/D — brak punktów do wykresu",
+    "comparison_rate_before_first": "N/D — przed pierwszą ratą",
+    "comparison_metric_balance": "Pozostały kapitał (PLN)",
+    "comparison_metric_mandatory_payment": "Rata obowiązkowa (PLN)",
+    "comparison_metric_actual_cash_outflow": "Rzeczywisty wypływ (PLN)",
+    "comparison_metric_cumulative_interest": "Skumulowane odsetki (PLN)",
+    "comparison_metric_cumulative_financing_cost": "Skumulowany koszt finansowania (PLN)",
+    "comparison_metric_nominal_annual": "Stopa nominalna roczna (%)",
+    "comparison_metric_remaining_months": "Pozostałe miesiące spłaty",
+    "comparison_summary_headers": (
+        "Scenariusz|Odsetki (PLN)|Opłaty kredytowe (PLN)|Koszt finansowania (PLN)|"
+        "Czas spłaty (mies.)|Wersja silnika|Różnica kosztu do pierwszego (PLN)"
+    ),
+    "comparison_no_differences": "Wybrane scenariusze mają jednakowe zapisane założenia.",
+    "comparison_differences": "Różne założenia: {names}.",
+    "comparison_assumptions_name": "Wartości różniących się założeń w scenariuszach",
+    "comparison_assumption_header": "Założenie",
+    "comparison_none": "brak",
+    "comparison_no_property": "N/D — nie podano danych nieruchomości",
+    "comparison_months": "{value} mies.",
+    "comparison_fixed_rate": "Stała {rate} rocznie; źródło: {source}",
+    "comparison_periodic_rate": "Stała {rate} przez {months} mies.; dalej {follow_on}",
+    "comparison_variable_rate": (
+        "Zmienna: {index}; marża {margin}; stan wiedzy na {as_of}; wartości indeksu: {observations}"
+    ),
+    "comparison_rate_observation": "mies. {period}: {rate} ({kind}; {source}{dates})",
+    "comparison_rate_observation_dates": "; obserwacja {observed}; publikacja {published}",
+    "comparison_one_time_extra": "mies. {period}: {amount} PLN",
+    "comparison_overpayment_plan": (
+        "{response}; regularnie {regular} PLN; jednorazowo {one_time}; limit {cap}"
+    ),
+    "comparison_charge": (
+        "{name}: {amount} PLN; {category}; {cadence}; {funding}; {payee}; od mies. {due}{last}"
+    ),
+    "comparison_charge_until": "; do mies. {period}",
+    "comparison_missing_warning": "Zestaw zawiera usunięty lub niedostępny scenariusz.",
+    "comparison_rate_paths": "Ścieżki oprocentowania i pochodzenie: {paths}",
+    "comparison_missing_value": "N/D — brak zapisanego scenariusza",
+    "comparison_missing_reference": "N/D — brak scenariusza odniesienia",
+    "comparison_unavailable_delta": "N/D — niezgodne: {reasons}",
+    "comparison_set_name": "Nazwa zestawu porównawczego",
+    "comparison_save_set": "Zapisz zestaw",
+    "comparison_open_set": "Otwórz zestaw",
+    "comparison_delete_set": "Usuń zestaw",
+    "comparison_set_saved": "Zestaw porównawczy zapisany",
+    "comparison_set_missing": "Nie znaleziono zestawu porównawczego",
+    "comparison_delete_title": "Usunięcie zestawu",
+    "comparison_delete_question": "Czy na pewno usunąć zestaw porównawczy?",
+    "waterfall_chart_name": "Wykres kolejnych składników kosztu finansowania",
+    "waterfall_heading_empty": "Składniki kosztu finansowania",
+    "waterfall_heading": "Składniki kosztu finansowania: {name}",
+    "waterfall_table_headers": "Składnik|Kwota (PLN)",
+    "waterfall_interest": "Odsetki",
+    "waterfall_mandatory": "Obowiązkowe opłaty kredytowe",
+    "waterfall_optional": "Opcjonalne opłaty kredytowe",
+    "waterfall_total": "Koszt finansowania: {value} PLN",
+    "waterfall_principal": "Kapitał na zakup: {value} PLN",
+    "waterfall_initial_debt": "Zadłużenie początkowe (z finansowanymi opłatami): {value} PLN",
+    "waterfall_acquisition": "Koszty nabycia: {value} PLN",
+    "waterfall_note": (
+        "Łączny koszt finansowania powstaje z odsetek i opłat kredytowych. "
+        "Kapitał oraz koszty nabycia są pokazane osobno."
+    ),
+    "sensitivity_choose_scenario": "Wybierz zapisany scenariusz w historii.",
+    "sensitivity_scenario": (
+        "Scenariusz: {name}. Zapisana wersja silnika: {version}. "
+        "Mapa jest liczona na nowo bieżącym silnikiem {current}."
+    ),
+    "sensitivity_assumption": (
+        "Każda komórka jest nową hipotetyczną symulacją ze stałą roczną stopą nominalną "
+        "i wskazaną regularną miesięczną nadpłatą. Pozostałe założenia scenariusza są zachowane. "
+        "Wynik nie jest prognozą."
+    ),
+    "sensitivity_rates_label": "Stopy roczne jako ułamki (oddziel średnikiem):",
+    "sensitivity_rate_exact": "Roczna stopa nominalna jako ułamek: {rate}",
+    "sensitivity_reloading": "Wczytywanie aktualnej wersji scenariusza…",
+    "label_all": "Wszystkie etykiety",
+    "labels_placeholder": "Etykiety oddzielone przecinkami",
+    "labels_assign": "Przypisz etykiety",
+    "sensitivity_extras_label": "Miesięczne nadpłaty w PLN (oddziel średnikiem):",
+    "sensitivity_metric_label": "Wartość w komórce:",
+    "sensitivity_metric_interest": "Łączne odsetki (PLN)",
+    "sensitivity_metric_financing_cost": "Koszt finansowania (PLN)",
+    "sensitivity_metric_months": "Czas spłaty (miesiące)",
+    "sensitivity_run": "Oblicz mapę",
+    "sensitivity_heatmap_name": "Mapa wrażliwości z tabelą liczb i powodami braków",
+    "sensitivity_input_error": "Nieprawidłowa siatka: {detail}",
+    "sensitivity_run_error": "Nie można obliczyć mapy: {detail}",
+    "sensitivity_nd": "N/D",
+    "sensitivity_cell_reason": "N/D — {reason}",
+    "sensitivity_numeric_range": "Wynik przekracza obsługiwany zakres liczbowy",
+    "sensitivity_cell_details": (
+        "Odsetki: {interest} PLN; koszt finansowania: {cost} PLN; czas spłaty: {months} miesięcy"
+    ),
+    "comparison_field_purchase_loan": "kwota kredytu",
+    "comparison_field_start_date": "data uruchomienia",
+    "comparison_field_term_months": "okres umowny",
+    "comparison_field_installment_type": "rodzaj rat",
+    "comparison_field_currency": "waluta",
+    "comparison_field_property_price": "cena nieruchomości",
+    "comparison_field_down_payment": "wkład własny",
+    "comparison_field_rate_plan": "ścieżka stopy",
+    "comparison_field_overpayments": "nadpłaty",
+    "comparison_field_charges": "opłaty",
+    "comparison_field_convention_id": "konwencja obliczeń",
+    "comparison_field_engine_version": "wersja silnika",
     "summary_interest": "Łączne odsetki:",
     "summary_charges": "Opłaty kredytowe:",
     "summary_financing_cost": "Koszt finansowania:",
@@ -210,10 +339,17 @@ def tr_list(key: str) -> list[str]:
     return tr(key).split("|")
 
 
+def percent_text(value: Decimal) -> str:
+    """Show a fractional rate as a percentage without hiding input precision."""
+    whole, _separator, fraction = format(value * 100, "f").partition(".")
+    return f"{whole}.{fraction.rstrip('0').ljust(2, '0')}%"
+
+
 _FORMULA_NAMES = {
     key.removeprefix("field_"): value for key, value in PL.items() if key.startswith("field_")
 }
 _CORE_ERROR_KEYS: dict[str, tuple[str, str | None]] = {
+    "numeric range exceeded": ("sensitivity_numeric_range", None),
     "monthly cap is below the mandatory payment": ("monthly_cap_error", "monthly_cap"),
     "extra-payment period exceeds contractual term": ("extra_period_error", "one_time"),
     "charge period exceeds contractual term": ("charge_period_error", "charges"),

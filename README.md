@@ -1,10 +1,10 @@
 # LoanSim
 
-LoanSim is an offline desktop project for transparent mortgage simulations, comparisons, risk analysis, and exports. Phase 1 provides an I/O-free approximate monthly mortgage engine. Phase 2 adds a single-scenario PySide6 form, results, a balance chart, and local SQLite history.
+LoanSim is an offline desktop project for transparent mortgage simulations, comparisons, risk analysis, and exports. Phase 1 provides an I/O-free approximate monthly mortgage engine. Phase 2 adds a single-scenario PySide6 form, results, a balance chart, and local SQLite history. Phase 3 adds comparison, cost and sensitivity views around saved results.
 
 ## Current state
 
-Phase 0 and Phase 1 met their local acceptance criteria and the hosted Ubuntu, macOS, and Windows CI gate for published commit `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)). Phase 2 met its local GUI and SQLite criteria after independent audit repairs and its hosted three-system CI gate for published commit `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)). Phases 3–7 remain locked. The currently trusted SessionStart hook has a stale Phase 2 lock reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
+Phase 0 and Phase 1 met their local acceptance criteria and the hosted Ubuntu, macOS, and Windows CI gate for published commit `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)). Phase 2 met its local GUI and SQLite criteria after independent audit repairs and its hosted three-system CI gate for published commit `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)). Phase 3 was authorized on 2026-11-08 and passed local verification; its exact delivery commit still needs hosted three-system CI. Phases 4–7 remain locked. The currently trusted SessionStart hook has a stale phase reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
 
 ## Start here in a new checkout
 
@@ -26,11 +26,11 @@ Repository instructions, plans, decisions, reviewed project skills, and the shar
 - `docs/repository-audit.md` and `docs/codex-migration.md`: baseline inventory and Claude-to-Codex assessment.
 - `harness/status.md`, `harness/decision-log.md`, and `harness/build-log.md`: current permission, owner decisions, and observed work.
 
-The source specification also describes future analysis, reporting, and providers. These remain outside the Phase 2 single-scenario interface and the Phase 1 calculation core. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
+The source specification also describes later risk analysis, optimization, reporting, and providers. These remain outside the Phase 3 scope. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
 
 ## Install and verify
 
-Use Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Install the locked package and development tools with `uv sync --locked --python 3.11`. Run `uv run --locked pytest -q`, `uv run --locked ruff check .codex/hooks src tests`, `uv run --locked ruff format --check .codex/hooks src tests`, and `uv run --locked mypy .codex/hooks src/loansim tests`. Launch the single-scenario window with `uv run --locked python -m loansim` (or `uv run --locked loansim`). Its SQLite history is stored under the platform application-data directory; set `LOANSIM_DATA_DIR` to use a chosen local directory. All Phase 2 interactions work offline.
+Use Python 3.11 or newer and [uv](https://docs.astral.sh/uv/). Install the locked package and development tools with `uv sync --locked --python 3.11`. Run `uv run --locked pytest -q`, `uv run --locked ruff check .codex/hooks src tests`, `uv run --locked ruff format --check .codex/hooks src tests`, and `uv run --locked mypy .codex/hooks src/loansim tests`. Launch the desktop window with `uv run --locked python -m loansim` (or `uv run --locked loansim`). Its SQLite history is stored under the platform application-data directory; set `LOANSIM_DATA_DIR` to use a chosen local directory. Simulation, comparison, and sensitivity work offline. In History, select at least two saved scenarios and choose **Compare**; use the group filter, named-set controls, and sensitivity button for the other Phase 3 views.
 
 ## Phase 1 calculation example
 
