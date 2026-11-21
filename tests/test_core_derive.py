@@ -61,8 +61,8 @@ def test_long_decimal_ltv_can_reconstruct_an_exact_cent_price() -> None:
     result = derive_property(price=price, ltv=ltv, financed_charges=Decimal("761.33"))
 
     assert result.price.value == price
-    assert result.purchase_loan.value is not None
-    assert result.purchase_loan.value == result.purchase_loan.value.quantize(Decimal("0.01"))
+    assert result.purchase_loan.value == Decimal("216351.10")
+    assert result.down_payment.value == Decimal("419913.78")
 
 
 @pytest.mark.parametrize(
@@ -126,16 +126,12 @@ def test_underdetermined_property_reports_missing_values() -> None:
 
 
 def test_conflicting_redundant_property_inputs_are_rejected() -> None:
-    supplied = {
-        "price": Decimal("100000.00"),
-        "down_payment": Decimal("20000.00"),
-        "purchase_loan": Decimal("70000.00"),
-    }
-
     with pytest.raises(ValueError, match="conflict"):
-        derive_property(**supplied)
-
-    assert supplied["purchase_loan"] == Decimal("70000.00")
+        derive_property(
+            price=Decimal("100000.00"),
+            down_payment=Decimal("20000.00"),
+            purchase_loan=Decimal("70000.00"),
+        )
 
 
 def test_rate_components_derive_missing_margin_without_future_observation() -> None:

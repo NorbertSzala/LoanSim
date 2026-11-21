@@ -1,6 +1,6 @@
 # Development and requirements workflow
 
-The root `AGENTS.md` is the enforceable repository instruction file. `harness/status.md` records the active authorization. `PLANS.md` is a roadmap, not permission to implement. Phase 0 and Phase 1 met their local and hosted CI criteria for published commit `3642027`; Phase 2 met its local and hosted three-system CI criteria for published commit `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)). Phase 3 was authorized on 2026-11-08 and passed local verification; Phases 4–7 remain locked. The Phase 3 delivery commit must meet the hosted CI gate for its exact SHA before final closure is claimed.
+The root `AGENTS.md` is the enforceable repository instruction file. `harness/status.md` records the active authorization. `PLANS.md` is a roadmap, not permission to implement. Phase 0 and Phase 1 met their local and hosted CI criteria for published commit `3642027`; Phase 2 met its local and hosted three-system CI criteria for published commit `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)). Phase 3 met its local and hosted three-system CI criteria for exact delivery commit `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)). Phase 4 was authorized on 2026-11-15 under the separate choices in `harness/decision-log.md`; Phases 5–7 remain locked. The eventual Phase 4 delivery commit must meet the hosted CI gate for its exact SHA before final closure.
 
 ## Start a session
 

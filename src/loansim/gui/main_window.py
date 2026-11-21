@@ -11,9 +11,21 @@ from PySide6.QtCore import QCoreApplication, QStandardPaths, QThreadPool, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QScrollArea, QTabWidget
 
+from loansim.analysis.break_even import BreakEvenGrid, evaluate_break_even_grid
 from loansim.analysis.comparison import ScenarioProjection, project_scenario
+from loansim.analysis.optimization import (
+    SearchConstraints,
+    SearchResult,
+    SearchSpace,
+    search_candidates,
+)
+from loansim.analysis.risk import HouseholdInputs
+from loansim.analysis.risk_comparison import RiskComparison, compare_risk
+from loansim.analysis.risk_sensitivity import RiskSensitivityGrid, evaluate_risk_sensitivity
 from loansim.analysis.sensitivity import SensitivityGrid, evaluate_sensitivity
+from loansim.analysis.stress import StressAdjustments, StressOutcome, evaluate_stress
 from loansim.core.amortization import simulate
+from loansim.core.rates import RatePlan
 from loansim.data.codec import ScenarioSnapshot
 from loansim.data.repository import (
     ComparisonSet,
@@ -22,10 +34,13 @@ from loansim.data.repository import (
     ScenarioRepository,
     ScenarioSummary,
 )
+from loansim.gui.break_even_view import BreakEvenRequest, BreakEvenView
 from loansim.gui.comparison_chart import Axis, Metric
 from loansim.gui.comparison_view import ComparisonView
 from loansim.gui.history_view import HistoryView
+from loansim.gui.optimization_view import OptimizationView
 from loansim.gui.results_view import ResultsView
+from loansim.gui.risk_stress_view import RiskGridRequest, RiskStressView
 from loansim.gui.scenario_form import ScenarioForm
 from loansim.gui.sensitivity_view import SensitivityView
 from loansim.gui.strings import localize_core_error, tr
@@ -61,6 +76,18 @@ class LoanSimWindow(QMainWindow):
         self._sensitivity_sequence = 0
         self._sensitivity_input_revision = 0
         self._sensitivity_record: SavedScenario | None = None
+        self._risk_sequence = 0
+        self._risk_input_revision = 0
+        self._risk_sensitivity_sequence = 0
+        self._risk_comparison_sequence = 0
+        self._risk_comparison_input_revision = 0
+        self._risk_snapshot: ScenarioSnapshot | None = None
+        self._optimization_sequence = 0
+        self._optimization_input_revision = 0
+        self._optimization_snapshot: ScenarioSnapshot | None = None
+        self._break_even_sequence = 0
+        self._break_even_input_revision = 0
+        self._break_even_pair: tuple[SavedScenario, SavedScenario] | None = None
         self._loading = False
         self._dirty = False
         self._saving = False
@@ -88,10 +115,18 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.comparison_view, tr("tab_comparison"))
         self.sensitivity_view = SensitivityView()
         self.tabs.addTab(self.sensitivity_view, tr("tab_sensitivity"))
+        self.risk_stress_view = RiskStressView()
+        self.tabs.addTab(self.risk_stress_view, tr("tab_risk"))
+        self.optimization_view = OptimizationView()
+        self.tabs.addTab(self.optimization_view, tr("tab_optimization"))
+        self.break_even_view = BreakEvenView()
+        self.tabs.addTab(self.break_even_view, tr("tab_break_even"))
         self.setCentralWidget(self.tabs)
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
         self.result_view.save_button.clicked.connect(self._save)
+        self.result_view.risk_button.clicked.connect(self._show_risk)
+        self.result_view.optimization_button.clicked.connect(self._show_optimization)
         self.history.open_requested.connect(self._open)
         self.history.duplicate_requested.connect(self._duplicate)
         self.history.delete_requested.connect(self._delete)
@@ -101,9 +136,19 @@ class LoanSimWindow(QMainWindow):
         self.history.open_set_requested.connect(self._open_comparison_set)
         self.history.delete_set_requested.connect(self._delete_comparison_set)
         self.comparison_view.save_set_requested.connect(self._save_comparison_set)
+        self.comparison_view.break_even_requested.connect(self._show_break_even)
+        self.comparison_view.risk_requested.connect(self._run_risk_comparison)
+        self.comparison_view.risk_inputs_changed.connect(self._risk_comparison_inputs_changed)
         self.history.sensitivity_requested.connect(self._show_sensitivity)
         self.sensitivity_view.run_requested.connect(self._run_sensitivity)
         self.sensitivity_view.inputs_changed.connect(self._sensitivity_inputs_changed)
+        self.risk_stress_view.run_requested.connect(self._run_risk)
+        self.risk_stress_view.inputs_changed.connect(self._risk_inputs_changed)
+        self.risk_stress_view.sensitivity_requested.connect(self._run_risk_sensitivity)
+        self.optimization_view.run_requested.connect(self._run_optimization)
+        self.optimization_view.inputs_changed.connect(self._optimization_inputs_changed)
+        self.break_even_view.run_requested.connect(self._run_break_even)
+        self.break_even_view.inputs_changed.connect(self._break_even_inputs_changed)
         self._refresh_history()
 
     def _repository(self) -> ScenarioRepository:
@@ -142,6 +187,14 @@ class LoanSimWindow(QMainWindow):
             self._close_when_idle = False
             QTimer.singleShot(0, self.close)
 
+    def _clear_current_analysis(self) -> None:
+        self._risk_snapshot = None
+        self._risk_sequence += 1
+        self.risk_stress_view.clear_scenario()
+        self._optimization_snapshot = None
+        self._optimization_sequence += 1
+        self.optimization_view.clear_scenario()
+
     def _form_changed(self) -> None:
         if self._loading:
             return
@@ -175,6 +228,7 @@ class LoanSimWindow(QMainWindow):
             return
         self._preview_snapshot = None
         self.current_snapshot = None
+        self._clear_current_analysis()
         self._snapshot_engine_version = None
         self.result_view.invalidate()
         self.form.calculate_button.setEnabled(False)
@@ -345,8 +399,25 @@ class LoanSimWindow(QMainWindow):
         self._run(save, saved, failed)
 
     def _refresh_history(self) -> None:
+        refresh_pair = self._break_even_pair
+        refresh_grid = None
+        refresh_input_revision = self._break_even_input_revision
+        if refresh_pair is not None:
+            self._break_even_sequence += 1
+            refresh_grid = self.break_even_view.pause_for_history_refresh()
         self._history_sequence += 1
         sequence = self._history_sequence
+
+        def restore_break_even() -> None:
+            if refresh_pair is None or self._break_even_pair != refresh_pair:
+                return
+            if (
+                refresh_grid is not None
+                and refresh_input_revision == self._break_even_input_revision
+            ):
+                self.break_even_view.set_grid(refresh_grid)
+            else:
+                self.break_even_view.resume_after_history_refresh()
 
         def load() -> tuple[tuple[ScenarioSummary, ...], tuple[ComparisonSet, ...]]:
             repo = self._repository()
@@ -358,6 +429,18 @@ class LoanSimWindow(QMainWindow):
             scenarios, sets = items
             self.history.set_scenarios(scenarios)
             self.history.set_comparison_sets(sets)
+            if refresh_pair is not None and self._break_even_pair == refresh_pair:
+                if any(
+                    (current := next((item for item in scenarios if item.id == saved.id), None))
+                    is None
+                    or current.modified_at != saved.modified_at
+                    for saved in refresh_pair
+                ):
+                    self._break_even_sequence += 1
+                    self._break_even_pair = None
+                    self.break_even_view.clear_pair()
+                else:
+                    restore_break_even()
             selected = self._sensitivity_record
             if selected is not None:
                 current = next((item for item in scenarios if item.id == selected.id), None)
@@ -376,7 +459,13 @@ class LoanSimWindow(QMainWindow):
             ):
                 self._compare(self._active_comparison_ids, activate=False)
 
-        self._run(load, ready)
+        def failed(message: str) -> None:
+            if sequence == self._history_sequence:
+                restore_break_even()
+                self.statusBar().showMessage(message)
+                self.form.error_label.setText(message)
+
+        self._run(load, ready, failed)
 
     def _compare(
         self,
@@ -562,6 +651,229 @@ class LoanSimWindow(QMainWindow):
         if self._sensitivity_record is not None:
             self.sensitivity_view.run_button.setEnabled(True)
 
+    def _show_risk(self) -> None:
+        snapshot = self.current_snapshot
+        if snapshot is None:
+            return
+        self._risk_sequence += 1
+        self._risk_snapshot = snapshot
+        self.risk_stress_view.set_scenario(snapshot, self.form.name.text())
+        self.tabs.setCurrentWidget(self.risk_stress_view)
+
+    def _run_risk(self, household: HouseholdInputs, changes: StressAdjustments) -> None:
+        snapshot = self._risk_snapshot
+        if snapshot is None:
+            return
+        self._risk_sequence += 1
+        sequence = self._risk_sequence
+        revision = self._risk_input_revision
+        self.risk_stress_view.run_button.setEnabled(False)
+
+        def ready(outcome: StressOutcome) -> None:
+            if (
+                sequence == self._risk_sequence
+                and revision == self._risk_input_revision
+                and snapshot is self._risk_snapshot
+            ):
+                self.risk_stress_view.set_outcome(outcome)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._risk_sequence
+                and revision == self._risk_input_revision
+                and snapshot is self._risk_snapshot
+            ):
+                self.risk_stress_view.show_error(message)
+
+        self._run(lambda: evaluate_stress(snapshot, household, changes), ready, failed)
+
+    def _risk_inputs_changed(self) -> None:
+        self._risk_input_revision += 1
+        if self._risk_snapshot is not None:
+            self.risk_stress_view.run_button.setEnabled(True)
+
+    def _risk_comparison_inputs_changed(self) -> None:
+        self._risk_comparison_input_revision += 1
+
+    def _run_risk_comparison(
+        self, records: tuple[SavedScenario, ...], household: HouseholdInputs
+    ) -> None:
+        self._risk_comparison_sequence += 1
+        sequence = self._risk_comparison_sequence
+        revision = self._risk_comparison_input_revision
+        comparison_sequence = self._comparison_sequence
+        self.comparison_view.risk_comparison_button.setEnabled(False)
+
+        def ready(comparison: RiskComparison) -> None:
+            if (
+                sequence == self._risk_comparison_sequence
+                and revision == self._risk_comparison_input_revision
+                and comparison_sequence == self._comparison_sequence
+            ):
+                self.comparison_view.set_risk_comparison(comparison)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._risk_comparison_sequence
+                and revision == self._risk_comparison_input_revision
+                and comparison_sequence == self._comparison_sequence
+            ):
+                self.comparison_view.show_risk_error(message)
+
+        self._run(lambda: compare_risk(records, household), ready, failed)
+
+    def _run_risk_sensitivity(self, request: RiskGridRequest) -> None:
+        snapshot = self._risk_snapshot
+        if snapshot is None:
+            return
+        self._risk_sensitivity_sequence += 1
+        sequence = self._risk_sensitivity_sequence
+        revision = self._risk_input_revision
+        self.risk_stress_view.sensitivity_button.setEnabled(False)
+
+        def ready(grid: RiskSensitivityGrid) -> None:
+            if (
+                sequence == self._risk_sensitivity_sequence
+                and revision == self._risk_input_revision
+                and snapshot is self._risk_snapshot
+            ):
+                self.risk_stress_view.set_sensitivity_grid(grid)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._risk_sensitivity_sequence
+                and revision == self._risk_input_revision
+                and snapshot is self._risk_snapshot
+            ):
+                self.risk_stress_view.show_sensitivity_error(message)
+
+        self._run(
+            lambda: evaluate_risk_sensitivity(
+                snapshot,
+                request.household,
+                request.adjustments,
+                controls=request.controls,
+                first_index=request.first_index,
+                second_index=request.second_index,
+                first_values=request.first_values,
+                second_values=request.second_values,
+            ),
+            ready,
+            failed,
+        )
+
+    def _show_optimization(self) -> None:
+        snapshot = self.current_snapshot
+        if snapshot is None:
+            return
+        self._optimization_sequence += 1
+        sequence = self._optimization_sequence
+        self._optimization_snapshot = snapshot
+        name = self.form.name.text()
+        self.tabs.setCurrentWidget(self.optimization_view)
+        self.optimization_view.run_button.setEnabled(False)
+
+        def load_plans() -> tuple[tuple[str, RatePlan], ...]:
+            repo = self._repository()
+            choices: list[tuple[str, RatePlan]] = [
+                (tr("optimization_current_plan"), snapshot.rate_plan)
+            ]
+            for item in repo.list_scenarios():
+                record = repo.get(item.id)
+                if record is not None and all(
+                    record.snapshot.rate_plan != plan for _label, plan in choices
+                ):
+                    choices.append((record.name, record.snapshot.rate_plan))
+            return tuple(choices)
+
+        def ready(choices: tuple[tuple[str, RatePlan], ...]) -> None:
+            if sequence == self._optimization_sequence and snapshot is self._optimization_snapshot:
+                self.optimization_view.set_scenario(snapshot, name, choices)
+
+        def failed(message: str) -> None:
+            if sequence == self._optimization_sequence and snapshot is self._optimization_snapshot:
+                self.optimization_view.show_error(message)
+
+        self._run(load_plans, ready, failed)
+
+    def _run_optimization(self, space: SearchSpace, limits: SearchConstraints) -> None:
+        snapshot = self._optimization_snapshot
+        if snapshot is None:
+            return
+        self._optimization_sequence += 1
+        sequence = self._optimization_sequence
+        revision = self._optimization_input_revision
+        self.optimization_view.run_button.setEnabled(False)
+
+        def ready(result: SearchResult) -> None:
+            if (
+                sequence == self._optimization_sequence
+                and revision == self._optimization_input_revision
+                and snapshot is self._optimization_snapshot
+            ):
+                self.optimization_view.set_result(result)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._optimization_sequence
+                and revision == self._optimization_input_revision
+                and snapshot is self._optimization_snapshot
+            ):
+                self.optimization_view.show_error(message)
+
+        self._run(lambda: search_candidates(snapshot, space, limits), ready, failed)
+
+    def _optimization_inputs_changed(self) -> None:
+        self._optimization_input_revision += 1
+
+    def _show_break_even(self, fixed: SavedScenario, variable: SavedScenario) -> None:
+        self._break_even_sequence += 1
+        self._break_even_pair = fixed, variable
+        self.break_even_view.set_pair(fixed, variable)
+        self.tabs.setCurrentWidget(self.break_even_view)
+
+    def _run_break_even(self, options: BreakEvenRequest) -> None:
+        pair = self._break_even_pair
+        if pair is None:
+            return
+        self._break_even_sequence += 1
+        sequence = self._break_even_sequence
+        revision = self._break_even_input_revision
+        self.break_even_view.run_button.setEnabled(False)
+
+        def ready(grid: BreakEvenGrid) -> None:
+            if (
+                sequence == self._break_even_sequence
+                and revision == self._break_even_input_revision
+                and pair == self._break_even_pair
+            ):
+                self.break_even_view.set_grid(grid)
+
+        def failed(message: str) -> None:
+            if (
+                sequence == self._break_even_sequence
+                and revision == self._break_even_input_revision
+                and pair == self._break_even_pair
+            ):
+                self.break_even_view.show_error(message)
+
+        self._run(
+            lambda: evaluate_break_even_grid(
+                *pair,
+                controls=options.controls,
+                first_index=options.first_index,
+                second_index=options.second_index,
+                first_values=options.first_values,
+                second_values=options.second_values,
+                near_tolerance=options.near_tolerance,
+            ),
+            ready,
+            failed,
+        )
+
+    def _break_even_inputs_changed(self) -> None:
+        self._break_even_input_revision += 1
+
     def _open(self, scenario_id: str) -> None:
         if (
             self._dirty
@@ -598,6 +910,7 @@ class LoanSimWindow(QMainWindow):
             self._generation += 1
             self._validation_timer.stop()
             self._preview_snapshot = None
+            self._clear_current_analysis()
             self.current_id = record.id
             self.current_snapshot = record.snapshot
             self._snapshot_engine_version = record.engine_version

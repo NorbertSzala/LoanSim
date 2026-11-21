@@ -24,6 +24,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/loansim"]
 
+[tool.hatch.build.targets.sdist]
+exclude = ["/.hypothesis"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 

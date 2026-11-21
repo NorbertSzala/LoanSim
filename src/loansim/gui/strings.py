@@ -11,6 +11,9 @@ PL = {
     "tab_history": "Historia",
     "tab_comparison": "Porównanie",
     "tab_sensitivity": "Wrażliwość",
+    "tab_risk": "Ryzyko i stres",
+    "tab_optimization": "Optymalizacja",
+    "tab_break_even": "Próg opłacalności",
     "scenario": "Scenariusz",
     "default_scenario_name": "Nowa symulacja",
     "name": "Nazwa",
@@ -94,6 +97,168 @@ PL = {
     "group_placeholder": "Nazwa grupy (puste usuwa przypisanie)",
     "group_assign": "Przypisz grupę",
     "sensitivity_open": "Mapa wrażliwości",
+    "risk_open": "Ryzyko i stres",
+    "optimization_open": "Szukaj wariantów",
+    "break_even_open": "Porównaj koszt przy zmianie stóp",
+    "break_even_choose_pair": "Wybierz porównywalną parę: plan stały i zmienny.",
+    "break_even_incomparable": "Próg opłacalności: N/D (różne warunki bazowe: {reasons}).",
+    "break_even_pair": "Plan stały: {fixed}; plan zmienny: {variable}",
+    "break_even_pair_outdated": (
+        "Historia scenariuszy została odświeżona. Otwórz parę ponownie z porównania."
+    ),
+    "break_even_assumption": (
+        "Hipotetyczne stopy nominalne zmieniają się skokowo w miesiącach kontrolnych. "
+        "Komórki pokazują koszt zmiennego minus koszt stałego w PLN. "
+        "Kolor pokazuje przewagę kosztową tylko przy podanych założeniach. "
+        "Przekroje pokazują przedziały między próbkami, bez wyznaczania pozornie dokładnego progu."
+    ),
+    "break_even_first_control": "Pierwszy zmieniany miesiąc",
+    "break_even_first_axis": "Wartości pierwszej stopy (np. 0.05;0.06)",
+    "break_even_second_control": "Drugi zmieniany miesiąc",
+    "break_even_second_axis": "Wartości drugiej stopy (np. 0.06;0.07)",
+    "break_even_tolerance": "Próg bliskości kosztów (PLN, opcjonalnie)",
+    "break_even_month": "Miesiąc {month}",
+    "break_even_two_months": "Do siatki potrzeba co najmniej dwóch miesięcy stopy.",
+    "break_even_count": "Liczba komórek: {count} (limit 225)",
+    "break_even_count_unavailable": "Liczba komórek: N/D (sprawdź osie)",
+    "break_even_run": "Oblicz siatkę kosztów",
+    "break_even_input_error": "Niepoprawne parametry siatki: {detail}",
+    "break_even_run_error": "Nie można obliczyć siatki: {detail}",
+    "break_even_unavailable": "N/D",
+    "break_even_fixed": "Stała {difference}",
+    "break_even_variable": "Zmienna {difference}",
+    "break_even_equal": "Równość {difference}",
+    "break_even_near": "Blisko",
+    "break_even_slice": "Przekrój po drugiej stopie przy pierwszej stopie:",
+    "break_even_slice_row": "{value}",
+    "break_even_no_grid": "Oblicz siatkę, aby zobaczyć przecięcia.",
+    "break_even_no_crossing": "Brak przecięć w próbkowanym przekroju.",
+    "break_even_crossings": "Przedziały przecięć w próbkach: {intervals}",
+    "rate_path_axis_rate": "Stopa nominalna roczna",
+    "rate_path_axis_month": "Miesiąc",
+    "rate_path_header_month": "Miesiąc",
+    "rate_path_header_rate": "Stopa nominalna roczna",
+    "rate_path_add": "Dodaj punkt",
+    "rate_path_remove": "Usuń punkt",
+    "optimization_choose_scenario": "Oblicz scenariusz nieruchomości, aby uruchomić wyszukiwanie.",
+    "optimization_scenario": "Scenariusz bazowy: {name}",
+    "optimization_current_plan": "Bieżący plan stopy",
+    "optimization_assumption": (
+        "Wszystkie kombinacje są jawne; brak losowego próbkowania. Cele Pareto to koszt "
+        "finansowania, gotówka na start i maksymalna obowiązkowa rata z opłatami. "
+        "Koszt finansowania obejmuje odsetki i modelowane opłaty kredytowe. "
+        "Znacznik najniższego kosztu dotyczy tylko tej samej grupy wkładu i kwoty kredytu. "
+        "Wyniki dla "
+        "różnych wkładów i przyszłych stóp są warunkowe i nie stanowią porady kredytowej. "
+        "Zapisane plany stopy służą jako wejście i są przeliczane bieżącym silnikiem."
+    ),
+    "optimization_down_payments": "Wkłady własne (PLN, średniki)",
+    "optimization_terms": "Okresy (miesiące, średniki)",
+    "optimization_extras": "Miesięczne nadpłaty (PLN, średniki)",
+    "optimization_installments": "Rodzaje rat",
+    "optimization_rate_plans": "Plany stopy z zapisanych scenariuszy",
+    "optimization_max_outflow": "Maks. miesięczny wypływ (PLN)",
+    "optimization_max_mandatory": "Maks. obowiązkowa rata z opłatami (PLN)",
+    "optimization_max_cash": "Maks. gotówka na start (PLN)",
+    "optimization_run": "Oceń wszystkie warianty",
+    "optimization_count": "Liczba kombinacji: {count} (limit 1000)",
+    "optimization_count_unavailable": "Liczba kombinacji: N/D (uzupełnij osie)",
+    "optimization_too_many": "Siatka przekracza limit 1000 wariantów.",
+    "optimization_input_error": "Niepoprawne osie lub ograniczenia: {detail}",
+    "optimization_run_error": "Nie można ocenić wariantów: {detail}",
+    "optimization_unavailable": "N/D",
+    "optimization_pareto": "Front Pareto",
+    "optimization_feasible": "Wykonalny",
+    "optimization_group_cheapest": "Najniższy koszt w tej grupie wkładu",
+    "optimization_conditional": "Warunkowy dla ścieżki stopy",
+    "optimization_chart_name": "Koszt finansowania i gotówka na start; trzeci cel w tabeli",
+    "optimization_cost_axis": "Koszt finansowania",
+    "optimization_cash_axis": "Gotówka na start",
+    "optimization_headers": (
+        "ID|Wkład własny|Okres|Raty|Plan stopy|Nadpłata|Koszt finansowania|"
+        "Gotówka na start|Maks. rata z opłatami|Maks. wypływ|Spłata (mies.)|Status"
+    ),
+    "risk_choose_scenario": "Oblicz scenariusz, aby ocenić ryzyko.",
+    "risk_scenario": "Scenariusz: {name}",
+    "risk_assumption": (
+        "Wyniki są hipotetycznymi szacunkami, nie prognozą ani poradą kredytową. "
+        "Wskaźniki bezpieczeństwa są oddzielne. Stopa zmienia się skokowo "
+        "w podanych miesiącach; wartości miesięczne są widoczne w tabeli. "
+        "Po pełnym przeliczeniu opłata opcjonalna może pośrednio zmienić nadpłatę "
+        "i późniejszą obowiązkową ratę."
+    ),
+    "risk_income": "Dochód netto miesięczny (PLN)",
+    "risk_expenses": "Stałe wydatki poza kredytem (PLN)",
+    "risk_reserves": "Dostępne środki płynne (PLN)",
+    "risk_budget": "Limit miesięcznego wypływu na kredyt (PLN)",
+    "risk_income_path": "Ścieżka dochodu miesiąc:PLN (opcjonalnie)",
+    "risk_charge_replacements": "Nowe kwoty opłat cyklicznych numer:PLN (opcjonalnie)",
+    "risk_reserve_reduction": "Zmniejszenie początkowej rezerwy (PLN)",
+    "risk_charge_hint": "Opłaty cykliczne: {charges}",
+    "risk_no_recurring_charges": "brak",
+    "risk_suspend_extras": "Wyłącz regularne dobrowolne nadpłaty",
+    "risk_change_rate": "Zastosuj hipotetyczną ścieżkę stopy",
+    "risk_run": "Oblicz stres i wskaźniki",
+    "risk_input_error": "Niepoprawne dane stresu: {detail}",
+    "risk_run_error": "Nie można obliczyć stresu: {detail}",
+    "risk_cost_difference": "Zmiana kosztu finansowania: {value} PLN",
+    "risk_mandatory_difference": (
+        "Zmiana maksymalnego obowiązkowego obciążenia z obowiązkowymi opłatami: {value} PLN"
+    ),
+    "risk_max_mandatory": "Maksymalna obowiązkowa rata z obowiązkowymi opłatami",
+    "risk_max_income_ratio": "Maksymalna relacja obowiązkowego obciążenia do dochodu",
+    "risk_max_budget_excess": "Maksymalne przekroczenie limitu wypływu",
+    "risk_min_reserve": "Najmniejsze pokrycie rezerwą (miesiące)",
+    "risk_headers": (
+        "Miesiąc|Data|Obowiązkowe z opłatami|Rzeczywisty wypływ|Dochód|"
+        "Obciążenie/dochód|Przekroczenie limitu|Pokrycie rezerwą"
+    ),
+    "risk_grid_assumption": (
+        "Mapa wrażliwości przelicza dwie wybrane stopy w hipotetycznej ścieżce. "
+        "Pozostałe punkty i podane testy stresowe pozostają bez zmian. "
+        "Ciemniejsza komórka oznacza wyższą wartość wybranego wskaźnika, bez oceny bezpieczeństwa. "
+        "N/D oznacza brak danych albo niewykonalny wariant; powód jest w podpowiedzi."
+    ),
+    "risk_grid_first_control": "Pierwszy zmieniany miesiąc",
+    "risk_grid_first_axis": "Wartości pierwszej stopy (średniki)",
+    "risk_grid_second_control": "Drugi zmieniany miesiąc",
+    "risk_grid_second_axis": "Wartości drugiej stopy (średniki)",
+    "risk_grid_metric": "Wskaźnik mapy",
+    "risk_grid_maximum_mandatory": "Maks. obowiązkowe z opłatami (PLN)",
+    "risk_grid_maximum_income_ratio": "Maks. obowiązkowe / dochód",
+    "risk_grid_maximum_budget_excess": "Maks. przekroczenie limitu (PLN)",
+    "risk_grid_minimum_reserve_months": "Min. pokrycie rezerwą (miesiące)",
+    "risk_grid_run": "Oblicz mapę ryzyka (maks. 225 komórek)",
+    "risk_grid_input_error": "Niepoprawna siatka ryzyka: {detail}",
+    "risk_grid_run_error": "Nie można obliczyć mapy ryzyka: {detail}",
+    "ranking_empty": "Wybierz scenariusze do oceny kosztu finansowania.",
+    "ranking_missing": "Ranking kosztu: N/D (brak zapisanego scenariusza).",
+    "ranking_unavailable": "Ranking kosztu: N/D (różne warunki bazowe: {reasons}).",
+    "ranking_winners": "Najniższy modelowany koszt finansowania: {names} ({cost} PLN).",
+    "ranking_conditional": "Ranking warunkowy dla pokazanych założeń przyszłej stopy.",
+    "comparison_risk_notice": (
+        "Porównaj oddzielne wskaźniki bezpieczeństwa dla zapisanych scenariuszy. "
+        "Wpisz dane gospodarstwa; brakujące wartości pozostaną N/D. Najniższe obciążenie, "
+        "najmniejsze przekroczenie budżetu i najwyższe pokrycie rezerwą są oznaczane "
+        "osobno tylko przy porównywalnych warunkach bazowych. To nie jest ocena łączna."
+    ),
+    "comparison_risk_run": "Porównaj wskaźniki bezpieczeństwa",
+    "comparison_risk_input_error": "Niepoprawne dane gospodarstwa: {detail}",
+    "comparison_risk_run_error": "Nie można porównać ryzyka: {detail}",
+    "comparison_risk_headers": (
+        "Scenariusz|Maks. obowiązkowe z opłatami|Maks. obciążenie / dochód|"
+        "Maks. przekroczenie limitu|Min. pokrycie rezerwą"
+    ),
+    "comparison_risk_cell": "{value} (m. {month})",
+    "comparison_risk_incomparable": (
+        "Wyróżnienie wskaźników: N/D (różne warunki bazowe: {reasons})."
+    ),
+    "comparison_risk_best": "{metric}: {names}",
+    "comparison_risk_best_maximum_mandatory": "Najniższe maks. obowiązkowe obciążenie",
+    "comparison_risk_best_maximum_income_ratio": "Najniższa maks. relacja do dochodu",
+    "comparison_risk_best_maximum_budget_excess": "Najmniejsze maks. przekroczenie limitu",
+    "comparison_risk_best_minimum_reserve_months": "Najwyższe minimalne pokrycie rezerwą",
+    "comparison_risk_tradeoff": "Różne scenariusze wypadają najlepiej dla różnych wskaźników.",
     "history_item": "{name} — {modified_at}",
     "history_tooltip": "ID: {id}; utworzono: {created_at}",
     "copy_suffix": "{name} (kopia)",

@@ -1,6 +1,6 @@
 """Explicit controls for opening, copying, and deleting saved scenarios."""
 
-from PySide6.QtCore import Qt, Signal, SignalInstance
+from PySide6.QtCore import QItemSelectionModel, Qt, Signal, SignalInstance
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -148,6 +148,17 @@ class HistoryView(QWidget):
             signal.emit(selected.data(Qt.ItemDataRole.UserRole))
 
     def set_scenarios(self, scenarios: tuple[ScenarioSummary, ...]) -> None:
+        current = self.scenarios.currentItem()
+        current_id = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
+        previous_current = next(
+            (item for item in self._all_scenarios if item.id == current_id), None
+        )
+        group_is_draft = (
+            previous_current is not None and self.group_name.text() != previous_current.group_name
+        )
+        labels_is_draft = previous_current is not None and self.labels_input.text() != ", ".join(
+            previous_current.labels
+        )
         self._all_scenarios = scenarios
         previous = self.group_filter.currentData()
         previous_label = self.label_filter.currentData()
@@ -171,11 +182,26 @@ class HistoryView(QWidget):
         self.label_filter.setCurrentIndex(index if index >= 0 else 0)
         self.label_filter.blockSignals(False)
         self._render()
+        updated_current = next((item for item in scenarios if item.id == current_id), None)
+        if updated_current is not None and self.scenarios.currentItem() is not None:
+            if not group_is_draft:
+                self.group_name.setText(updated_current.group_name)
+            if not labels_is_draft:
+                self.labels_input.setText(", ".join(updated_current.labels))
 
     def _render(self, *_args: object) -> None:
+        selected_ids = {
+            item.data(Qt.ItemDataRole.UserRole) for item in self.scenarios.selectedItems()
+        }
+        current = self.scenarios.currentItem()
+        current_id = current.data(Qt.ItemDataRole.UserRole) if current is not None else None
+        group_draft = self.group_name.text()
+        labels_draft = self.labels_input.text()
+        self.scenarios.blockSignals(True)
         self.scenarios.clear()
         selected_group = self.group_filter.currentData()
         selected_label = self.label_filter.currentData()
+        current_item = None
         for scenario in self._all_scenarios:
             if selected_group is not None and scenario.group_name != selected_group:
                 continue
@@ -188,3 +214,13 @@ class HistoryView(QWidget):
             item.setData(Qt.ItemDataRole.UserRole, scenario.id)
             item.setToolTip(tr("history_tooltip", id=scenario.id, created_at=scenario.created_at))
             self.scenarios.addItem(item)
+            if scenario.id == current_id:
+                current_item = item
+            if scenario.id in selected_ids:
+                item.setSelected(True)
+        if current_item is not None:
+            self.scenarios.setCurrentItem(current_item, QItemSelectionModel.SelectionFlag.NoUpdate)
+        self.scenarios.blockSignals(False)
+        self.compare_button.setEnabled(len(self.scenarios.selectedItems()) >= 2)
+        self.group_name.setText(group_draft)
+        self.labels_input.setText(labels_draft)

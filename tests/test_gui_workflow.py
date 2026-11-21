@@ -72,14 +72,10 @@ def test_calculate_save_reopen_duplicate_and_delete(
         assert field is not None
         field.setText(value)
     window.form.color.setText("#12AB34")
-    window.form.color.setText("#12AB34")
-    window.form.color.setText("#12AB34")
     _until(app, lambda: window.form.calculate_button.isEnabled())
     QTest.mouseClick(window.form.calculate_button, Qt.MouseButton.LeftButton)
     _until(app, lambda: window.result_view.save_button.isEnabled())
     assert window.result_view.total_interest.text() == "15.02 PLN"
-    assert window.result_view.chart.canvas.color.name() == "#12ab34"
-    assert window.result_view.chart.canvas.color.name() == "#12ab34"
     assert window.result_view.chart.canvas.color.name() == "#12ab34"
     QTest.mouseClick(window.result_view.save_button, Qt.MouseButton.LeftButton)
     _until(
@@ -110,8 +106,6 @@ def test_calculate_save_reopen_duplicate_and_delete(
     QTest.mouseClick(window.history.open_button, Qt.MouseButton.LeftButton)
     _until(app, lambda: window.form.fields["price"].text() == "1200.00")
     assert window.result_view.total_interest.text() == "15.02 PLN"
-    assert window.result_view.chart.canvas.color.name() == "#12ab34"
-    assert window.result_view.chart.canvas.color.name() == "#12ab34"
     assert window.result_view.chart.canvas.color.name() == "#12ab34"
 
     QTest.mouseClick(window.history.duplicate_button, Qt.MouseButton.LeftButton)
@@ -587,4 +581,70 @@ def test_color_with_surrounding_spaces_is_rejected_before_chart_update(tmp_path:
     assert window.form.error_field == "color"
     assert not window.form.calculate_button.isEnabled()
     window._dirty = False
+    window.close()
+
+
+def test_opening_another_saved_scenario_invalidates_bound_risk_and_search(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from loansim.analysis.risk import HouseholdInputs
+    from loansim.analysis.stress import StressAdjustments, evaluate_stress
+
+    app = QApplication.instance() or QApplication([])
+    db = tmp_path / "history.sqlite3"
+    window = create_window(db_path=db)
+    first = _prepared_snapshot(app, window)
+    window.form.fields["nominal_annual"].setText("0")
+    _until(app, lambda: window.form.calculate_button.isEnabled() and not window._tasks)
+    terms, rate, plan, charges = window.form.build_inputs()
+    second = ScenarioSnapshot(
+        window.form.export_state(),
+        window.form.derived_state(),
+        terms,
+        rate,
+        plan,
+        charges,
+        real_simulate(terms, rate, plan, charges=charges),
+    )
+    saved = ScenarioRepository(db).save("Second", "#112233", "", second)
+
+    window.current_snapshot = first
+    window.result_view.set_result(first.result)
+    window._dirty = False
+    window.result_view.risk_button.click()
+    assert window.risk_stress_view.run_button.isEnabled()
+    window.result_view.optimization_button.click()
+    _until(app, lambda: window.optimization_view.run_button.isEnabled())
+
+    started = Event()
+    release = Event()
+
+    def delayed_risk(
+        snapshot: ScenarioSnapshot,
+        household: HouseholdInputs,
+        changes: StressAdjustments,
+    ) -> object:
+        started.set()
+        if not release.wait(5):
+            raise TimeoutError("risk worker was not released")
+        return evaluate_stress(snapshot, household, changes)
+
+    monkeypatch.setattr(main_window, "evaluate_stress", delayed_risk)
+    window.tabs.setCurrentWidget(window.risk_stress_view)
+    window.risk_stress_view.run_button.click()
+    _until(app, started.is_set)
+
+    window._open(saved.id)
+    _until(app, lambda: window.current_id == saved.id)
+
+    release.set()
+    _until(app, lambda: not window._tasks)
+
+    assert window.current_snapshot == second
+    assert window._risk_snapshot is None
+    assert not window.risk_stress_view.run_button.isEnabled()
+    assert window.risk_stress_view.months_table.rowCount() == 0
+    assert window._optimization_snapshot is None
+    assert not window.optimization_view.run_button.isEnabled()
     window.close()

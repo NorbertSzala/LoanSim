@@ -1,7 +1,7 @@
 """Synchronized comparison dashboard for saved result projections."""
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import cast
 
 from PySide6.QtCore import QSize, Qt, Signal
@@ -31,11 +31,15 @@ from loansim.analysis.comparison import (
     cost_mismatch_reasons,
     financing_cost_difference,
 )
+from loansim.analysis.optimization import rank_financing_cost
+from loansim.analysis.risk import HouseholdInputs
+from loansim.analysis.risk_comparison import RISK_METRICS, RiskComparison
 from loansim.core.models import (
     Charge,
     ChargeCategory,
     InstallmentType,
     OverpaymentPlan,
+    require_money,
 )
 from loansim.core.rates import FixedRate, PeriodicallyFixedRate, RatePlan, VariableRate
 from loansim.data.repository import SavedScenario
@@ -253,6 +257,9 @@ class ComparisonView(QWidget):
     """Present selected snapshots without recalculation or ranking."""
 
     save_set_requested = Signal(str, tuple)
+    break_even_requested = Signal(object, object)
+    risk_requested = Signal(object, object)
+    risk_inputs_changed = Signal()
 
     def __init__(
         self, *, initial_metric: Metric = "balance", initial_axis: Axis = "period"
@@ -325,6 +332,53 @@ class ComparisonView(QWidget):
         self.summary.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.summary.setMaximumHeight(150)
         layout.addWidget(self.summary)
+        self.cost_ranking = QLabel(tr("ranking_empty"))
+        self.cost_ranking.setWordWrap(True)
+        layout.addWidget(self.cost_ranking)
+        self.risk_notice = QLabel(tr("comparison_risk_notice"))
+        self.risk_notice.setWordWrap(True)
+        layout.addWidget(self.risk_notice)
+        risk_fields = QFormLayout()
+        self.risk_income_input = QLineEdit()
+        self.risk_expenses_input = QLineEdit()
+        self.risk_reserves_input = QLineEdit()
+        self.risk_budget_input = QLineEdit()
+        for key, field in (
+            ("risk_income", self.risk_income_input),
+            ("risk_expenses", self.risk_expenses_input),
+            ("risk_reserves", self.risk_reserves_input),
+            ("risk_budget", self.risk_budget_input),
+        ):
+            risk_fields.addRow(tr(key), field)
+            field.textChanged.connect(self._clear_risk_result)
+        layout.addLayout(risk_fields)
+        self.risk_comparison_button = QPushButton(tr("comparison_risk_run"))
+        self.risk_comparison_button.setEnabled(False)
+        layout.addWidget(self.risk_comparison_button)
+        self.risk_error = QLabel("")
+        self.risk_error.setWordWrap(True)
+        layout.addWidget(self.risk_error)
+        self.risk_table = QTableWidget(0, 5)
+        self.risk_table.setObjectName("comparison_risk_table")
+        self.risk_table.setHorizontalHeaderLabels(tr_list("comparison_risk_headers"))
+        self.risk_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
+        )
+        self.risk_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.risk_table.setMinimumHeight(160)
+        layout.addWidget(self.risk_table)
+        self.risk_best = QLabel("")
+        self.risk_best.setWordWrap(True)
+        layout.addWidget(self.risk_best)
+        self.risk_tradeoff = QLabel("")
+        self.risk_tradeoff.setWordWrap(True)
+        layout.addWidget(self.risk_tradeoff)
+        self.break_even_button = QPushButton(tr("break_even_open"))
+        self.break_even_button.setEnabled(False)
+        layout.addWidget(self.break_even_button)
+        self.break_even_hint = QLabel(tr("break_even_choose_pair"))
+        self.break_even_hint.setWordWrap(True)
+        layout.addWidget(self.break_even_hint)
         self.chart = ComparisonChart()
         layout.addWidget(self.chart)
         self.waterfall = CostWaterfall()
@@ -334,6 +388,117 @@ class ComparisonView(QWidget):
         self.axis.currentIndexChanged.connect(self._refresh)
         self.set_name.textChanged.connect(self._update_set_button)
         self.save_set_button.clicked.connect(self._request_save_set)
+        self.break_even_button.clicked.connect(self._request_break_even)
+        self.risk_comparison_button.clicked.connect(self._request_risk)
+
+    @staticmethod
+    def _risk_amount(text: str, name: str) -> Decimal | None:
+        if not text.strip():
+            return None
+        return require_money(Decimal(text.strip().replace(",", ".")), name)
+
+    def _clear_risk_result(self, *_args: object) -> None:
+        self.risk_table.setRowCount(0)
+        self.risk_best.clear()
+        self.risk_tradeoff.clear()
+        self.risk_error.clear()
+        self.risk_comparison_button.setEnabled(
+            len(self._row_ids) >= 2 and all(key in self._records for key in self._row_ids)
+        )
+        self.risk_inputs_changed.emit()
+
+    def _request_risk(self) -> None:
+        if len(self._row_ids) < 2 or any(key not in self._records for key in self._row_ids):
+            return
+        try:
+            household = HouseholdInputs(
+                monthly_income=self._risk_amount(self.risk_income_input.text(), "monthly_income"),
+                fixed_expenses=self._risk_amount(self.risk_expenses_input.text(), "fixed_expenses"),
+                liquid_reserves=self._risk_amount(
+                    self.risk_reserves_input.text(), "liquid_reserves"
+                ),
+                monthly_loan_limit=self._risk_amount(
+                    self.risk_budget_input.text(), "monthly_loan_limit"
+                ),
+            )
+        except (ValueError, InvalidOperation) as error:
+            self.risk_error.setText(tr("comparison_risk_input_error", detail=error))
+            return
+        records = tuple(self._records[key] for key in self._row_ids)
+        self.risk_error.clear()
+        self.risk_requested.emit(records, household)
+
+    def set_risk_comparison(self, comparison: RiskComparison) -> None:
+        if comparison.scenario_ids != self._row_ids:
+            raise ValueError("risk comparison selection changed")
+        self.risk_comparison_button.setEnabled(True)
+        self.risk_error.clear()
+        self.risk_table.setRowCount(len(comparison.scenario_ids))
+        for row, (identifier, summary) in enumerate(
+            zip(comparison.scenario_ids, comparison.summaries, strict=True)
+        ):
+            self.risk_table.setItem(row, 0, QTableWidgetItem(self._records[identifier].name))
+            for column, metric in enumerate(RISK_METRICS, start=1):
+                indicator = getattr(summary, metric)
+                label = (
+                    tr("comparison_risk_cell", value=indicator.value, month=indicator.period)
+                    if indicator.value is not None
+                    else "N/D"
+                )
+                item = QTableWidgetItem(label)
+                if indicator.reason:
+                    item.setToolTip(indicator.reason)
+                self.risk_table.setItem(row, column, item)
+        if comparison.mismatch_reasons:
+            self.risk_best.setText(
+                tr(
+                    "comparison_risk_incomparable",
+                    reasons=", ".join(
+                        tr(f"comparison_field_{reason}") for reason in comparison.mismatch_reasons
+                    ),
+                )
+            )
+            self.risk_tradeoff.clear()
+            return
+        lines = []
+        for metric in RISK_METRICS:
+            winners = comparison.best_ids[metric]
+            lines.append(
+                tr(
+                    "comparison_risk_best",
+                    metric=tr(f"comparison_risk_best_{metric}"),
+                    names=", ".join(self._records[key].name for key in winners)
+                    if winners
+                    else "N/D",
+                )
+            )
+        self.risk_best.setText("\n".join(lines))
+        self.risk_tradeoff.setText(tr("comparison_risk_tradeoff") if comparison.conflicting else "")
+
+    def show_risk_error(self, message: str) -> None:
+        self.risk_error.setText(tr("comparison_risk_run_error", detail=message))
+        self.risk_comparison_button.setEnabled(
+            len(self._row_ids) >= 2 and all(key in self._records for key in self._row_ids)
+        )
+
+    def _break_even_pair(self) -> tuple[SavedScenario, SavedScenario] | None:
+        if len(self._row_ids) != 2 or any(key not in self._records for key in self._row_ids):
+            return None
+        first, second = (self._records[key] for key in self._row_ids)
+        if isinstance(first.snapshot.rate_plan, (FixedRate, PeriodicallyFixedRate)) and isinstance(
+            second.snapshot.rate_plan, VariableRate
+        ):
+            return first, second
+        if isinstance(second.snapshot.rate_plan, (FixedRate, PeriodicallyFixedRate)) and isinstance(
+            first.snapshot.rate_plan, VariableRate
+        ):
+            return second, first
+        return None
+
+    def _request_break_even(self) -> None:
+        pair = self._break_even_pair()
+        if pair is not None and not cost_mismatch_reasons(*pair):
+            self.break_even_requested.emit(*pair)
 
     def _update_set_button(self) -> None:
         self.save_set_button.setEnabled(
@@ -394,6 +559,7 @@ class ComparisonView(QWidget):
         self._projections = projections
         self._records = {record.id: record for record in records}
         self._row_ids = selected_ids
+        self._clear_risk_result()
         self._pattern_indices = {identifier: index for index, identifier in enumerate(selected_ids)}
         self._missing_visible_ids = set(visible_ids) - set(self._records)
         if metric is not None:
@@ -512,7 +678,44 @@ class ComparisonView(QWidget):
             for column, value in enumerate(values):
                 self.summary.setItem(row, column, QTableWidgetItem(value))
         self.visible.blockSignals(False)
+        if len(records) != len(selected_ids) or len(records) < 2:
+            self.cost_ranking.setText(tr("ranking_missing"))
+        else:
+            ranking = rank_financing_cost(records)
+            if ranking.mismatch_reasons:
+                self.cost_ranking.setText(
+                    tr(
+                        "ranking_unavailable",
+                        reasons=", ".join(
+                            tr(f"comparison_field_{reason}") for reason in ranking.mismatch_reasons
+                        ),
+                    )
+                )
+            else:
+                winners = ", ".join(by_id[identifier].name for identifier in ranking.best_ids)
+                ranking_text = tr(
+                    "ranking_winners", names=winners, cost=f"{ranking.costs[0][1]:.2f}"
+                )
+                if ranking.conditional:
+                    ranking_text += " " + tr("ranking_conditional")
+                self.cost_ranking.setText(ranking_text)
         self._update_set_button()
+        self.risk_comparison_button.setEnabled(
+            len(self._row_ids) >= 2 and all(key in self._records for key in self._row_ids)
+        )
+        pair = self._break_even_pair()
+        mismatch = cost_mismatch_reasons(*pair) if pair is not None else ()
+        self.break_even_button.setEnabled(pair is not None and not mismatch)
+        self.break_even_hint.setText(
+            tr(
+                "break_even_incomparable",
+                reasons=", ".join(tr(f"comparison_field_{reason}") for reason in mismatch),
+            )
+            if mismatch
+            else tr("break_even_choose_pair")
+            if pair is None
+            else ""
+        )
         self._refresh()
 
     def _refresh(self, *_args: object) -> None:

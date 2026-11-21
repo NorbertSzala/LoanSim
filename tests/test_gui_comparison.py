@@ -12,6 +12,8 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QTableWidget, QWidget
 
 from loansim.analysis.comparison import ScenarioProjection, project_scenario
+from loansim.core.amortization import simulate
+from loansim.core.rates import FixedRate
 from loansim.data.repository import SavedScenario, ScenarioRepository, ScenarioSummary
 from loansim.gui.main_window import LoanSimWindow, create_window
 from test_data_codec import sample_snapshot
@@ -31,6 +33,41 @@ def _projection(identifier: str, name: str) -> ScenarioProjection:
     return project_scenario(
         SavedScenario(identifier, name, "#3355AA", "", "", "", "0.1.0", snapshot)
     )
+
+
+def test_comparison_ranking_names_lowest_modeled_cost_only_for_matching_baselines() -> None:
+    from loansim.gui.comparison_view import ComparisonView
+
+    _app = QApplication.instance() or QApplication([])
+    base = sample_snapshot()
+    zero_rate = FixedRate(Decimal("0"))
+    cheaper = replace(
+        base,
+        rate_plan=zero_rate,
+        result=simulate(base.terms, zero_rate, base.overpayments),
+    )
+    fixed = SavedScenario("fixed", "Fixed", "#112233", "", "", "", "0.1.0", base)
+    low = SavedScenario("low", "Cheaper", "#112233", "", "", "", "0.1.0", cheaper)
+    view = ComparisonView()
+    view.set_comparison((fixed, low), (project_scenario(fixed), project_scenario(low)))
+
+    assert "Cheaper" in view.cost_ranking.text()
+    assert "koszt finansowania" in view.cost_ranking.text()
+
+    other_terms = replace(
+        base.terms, property_price=Decimal("1150.00"), purchase_loan=Decimal("900.00")
+    )
+    other = replace(
+        low,
+        snapshot=replace(
+            cheaper,
+            terms=other_terms,
+            result=simulate(other_terms, zero_rate, base.overpayments),
+        ),
+    )
+    view.set_comparison((fixed, other), (project_scenario(fixed), project_scenario(other)))
+    assert "N/D" in view.cost_ranking.text()
+    _dispose(view)
 
 
 def _cell_text(table: QTableWidget, row: int, column: int) -> str:
