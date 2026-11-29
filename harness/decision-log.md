@@ -167,3 +167,10 @@ The owner answered the grouped Phase 5 alternatives. These approvals do not auth
 | Date | Decision | Alternatives and consequence | Owner approval | Affected area |
 | --- | --- | --- | --- | --- |
 | 2026-11-27 | Store values exceeding 15 significant digits as exact, visibly marked text in XLSX; keep values within that limit numeric. Label separate numeric chart helpers for over-limit values as visual approximations. | Refusing the export would preserve numeric purity but deny a valid report; silently rounding numeric cells would change validated amounts. Text cells preserve the displayed decimal value but cannot be used directly as spreadsheet numbers. | “wybieram tą opcje”, referring to the recommended exact-text option in the immediately preceding exchange. | XLSX summaries, schedules, assumptions, analyses, chart source data, documentation, and regression tests. |
+
+## Phase 5 delivery and status instructions on 2026-11-29
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Commit and push the reviewed Phase 5 worktree after fresh local checks and staged-diff review. | Keeping it local would leave no exact delivery SHA for the required hosted gate. | “zacommituj i wypchnij zminay”. | Phase 5 delivery commit `36619ae301e3aabc2017fa19549bc49fc72543da` on `origin/master`. |
+| 2026-11-29 | Correct the repository's Phase 5 status in a follow-up documentation commit after the exact-delivery hosted gate passed. | Rewriting the published delivery commit would change its SHA and require history rewriting; a follow-up commit preserves the verified delivery SHA. No new push instruction was given for this documentation commit. | “popraw status w commcie”. | Phase 5 status, plan, traceability, context, and log documents. |

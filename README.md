@@ -4,7 +4,7 @@ LoanSim is an offline desktop project for transparent mortgage simulations, comp
 
 ## Current state
 
-Phases 0–3 met their local criteria and exact-commit hosted Ubuntu, macOS, and Windows CI gates for commits `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)), `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)), and `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)), respectively. Phase 4 met the same gate for `82b3e20` ([run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858)). Phase 5 is authorized and implemented locally; its delivery commit and hosted gate are pending. Phases 6–7 remain locked. The currently trusted SessionStart hook has a stale phase reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
+Phases 0–3 met their local criteria and exact-commit hosted Ubuntu, macOS, and Windows CI gates for commits `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)), `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)), and `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)), respectively. Phase 4 met the same gate for `82b3e20` ([run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858)). Phase 5 met the same gate for `36619ae` ([run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439)). Phases 6–7 remain locked. The currently trusted SessionStart hook has a stale phase reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
 
 ## Start here in a new checkout
 
@@ -26,7 +26,7 @@ Repository instructions, plans, decisions, reviewed project skills, and the shar
 - `docs/repository-audit.md` and `docs/codex-migration.md`: baseline inventory and Claude-to-Codex assessment.
 - `harness/status.md`, `harness/decision-log.md`, and `harness/build-log.md`: current permission, owner decisions, and observed work.
 
-The source specification also describes providers and advanced features. Reporting is the currently authorized Phase 5 work; providers and Phase 7 remain locked. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
+The source specification also describes providers and advanced features. Reporting was delivered in Phase 5; providers and Phase 7 remain locked. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
 
 ## Install and verify
 

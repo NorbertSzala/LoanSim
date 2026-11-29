@@ -5,7 +5,7 @@ This register classifies the **numbered source sections and major subsections**,
 | ID | Original source | Target area | Phase | Acceptance criterion | Planned verification | Status |
 | --- | --- | --- | --- | --- | --- | --- |
 | GOV-001 | §§0–6: role, decisions, phases, Git, testing, communication | Repository policy | All | Phase boundaries and human gates are explicit. | Instruction/status consistency review. | APPROVED current rule |
-| PRD-001 | §7: offline desktop vision and result provenance | Product | 2–7 | Core use works offline; results disclose inputs and assumptions. | Offline smoke and result audit. | Phases 2–4 complete for their exact delivery commits; Phase 5 locally implemented with hosted gate pending; Phases 6–7 LOCKED |
+| PRD-001 | §7: offline desktop vision and result provenance | Product | 2–7 | Core use works offline; results disclose inputs and assumptions. | Offline smoke and result audit. | Phases 2–5 complete for their exact delivery commits; Phases 6–7 LOCKED |
 | FIN-001 | §8 property information | `core` inputs | 1 | Property, down payment, principal, LTV, currency, and costs are represented. | Model validation and equation tests. | Phase 1 core COMPLETE locally |
 | FIN-002 | §8 loan parameters | `core` inputs | 1 | Dates, term, frequency, schedule type, and charges are explicit. | Boundary and date tests. | Phase 1 core COMPLETE locally |
 | FIN-003 | §8 rate configuration | `core`, `providers` | 1, 6 | Fixed, periodically fixed, and variable paths retain index and dates. | Reset and provenance tests. | Phase 1 core COMPLETE locally; providers LOCKED |
@@ -24,8 +24,8 @@ This register classifies the **numbered source sections and major subsections**,
 | ANA-008 | §15.4 sensitivity heatmaps | `analysis`, `gui` | 3, 4 | Values and infeasible combinations are identified. | Grid and visualization tests. | Phase 3 fixed-rate/extra grid complete; Phase 4 risk grid implemented locally |
 | ANA-009 | §15.5 comparison dashboard | `analysis`, `gui` | 3 | Synchronized results and comparability disclosures; no Phase 4 ranking. | GUI and data reconciliation. | Phase 3 complete for `3a8b3ef` |
 | DATA-001 | §16 persistent history | `data` | 2 | Inputs, conventions, timestamps, versions, and provenance survive reopen. | Round-trip, migration, integrity, duplicate-version, and asynchronous save-race tests. | Repaired Phase 2 persistence verified locally and in hosted CI for `07391f3` |
-| EXP-001 | §17 XLSX | `reporting` | 5 | Workbook is readable with verified values and source notes. | Open workbook, inspect structure, schedules, charts, assumptions, and totals. | Phase 5 locally implemented; exact-commit hosted gate pending |
-| EXP-002 | §18 PDF | `reporting` | 5 | Readable Unicode report discloses assumptions and totals. | Parse and visually inspect representative first, middle, and last pages. | Phase 5 locally implemented; exact-commit hosted gate pending |
+| EXP-001 | §17 XLSX | `reporting` | 5 | Workbook is readable with verified values and source notes. | Open workbook, inspect structure, schedules, charts, assumptions, and totals. | Phase 5 complete for `36619ae`; [run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439) passed |
+| EXP-002 | §18 PDF | `reporting` | 5 | Readable Unicode report discloses assumptions and totals. | Parse and visually inspect representative first, middle, and last pages. | Phase 5 complete for `36619ae`; [run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439) passed |
 | PROV-001 | §19 reference-rate data | `providers` | 6 | Verified sources, definitions, dates, licensing, and offline fallback. | Mocked, missing-data, and provenance tests. | OPEN providers / LOCKED |
 | PROV-002 | §20 historical backtesting | `providers`, `analysis` | 6 | Actual, reconstructed, proxy, and synthetic paths are distinguished. | Historical-source and reproducibility tests. | OPEN proxies / LOCKED |
 | ARCH-001 | §21 preferred stack | Project configuration | 0–7 | Each dependency is justified in an authorized phase. | Install/import and dependency review. | SOURCE proposal / LOCKED |
@@ -39,7 +39,7 @@ This register classifies the **numbered source sections and major subsections**,
 | PHASE-002 | §31 desktop and persistence | `gui`, `data` | 2 | Offline interaction and durable history. | GUI, startup, migration, integrity, audit regression, and hosted three-system CI tests; [run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059) passed all three jobs for `07391f3`. | Local criteria and hosted CI gate met for published commit `07391f3` |
 | PHASE-003 | §32 comparison | `analysis`, `gui`, `data` | 3 | Consistent multi-scenario visualizations, saved sets, groups, and sensitivity. | Comparison, chart, SQLite migration, offscreen GUI regression tests, and exact-commit hosted [run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587). | COMPLETE for `3a8b3ef` |
 | PHASE-004 | §33 risk and optimization | `analysis`, `gui` | 4 | Criteria, constraints, and uncertainty visible. | Optimization, stress, break-even, Pareto, and GUI regression tests; exact-commit hosted [run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858). | COMPLETE for `82b3e20` |
-| PHASE-005 | §34 reporting | `reporting`, `gui` | 5 | PDF and XLSX reconcile to core. | Parsed PDF/XLSX, complete schedules, charts, numerical references, atomic-write and GUI tests, package contents; exact-commit hosted CI pending. | AUTHORIZED 2026-11-21; locally implemented; delivery gate pending |
+| PHASE-005 | §34 reporting | `reporting`, `gui` | 5 | PDF and XLSX reconcile to core. | Parsed PDF/XLSX, complete schedules, charts, numerical references, atomic-write and GUI tests, package contents; exact-commit hosted [run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439). | COMPLETE for `36619ae` |
 | PHASE-006 | §35 providers | `providers`, `analysis` | 6 | Historical values carry valid provenance. | Mocked provider and backtest tests. | LOCKED |
 | PHASE-007 | §36 advanced features | To be decided | 7 | Exact selected scope is approved first. | Feature-specific tests after approval. | OPEN scope / LOCKED |
 | HAR-001 | §37 planning documents | Harness | 0 | Goals, plans, prompts, status, decisions, and logs are discoverable. | Cross-reference and status review. | Documentation authorized |
@@ -81,7 +81,7 @@ No metric is implicitly interchangeable with another. The eventual payment recor
 
 ## Phase 4 atomic acceptance cases
 
-These cases map source §§12–15 and 33 to the owner's 2026-11-15 decisions. Local tests and implemented views support the cases below; the hosted CI gate for the exact Phase 4 delivery commit remains unverified. The approved graphical convention is stepwise with an exact monthly table, without interpolation.
+These cases map source §§12–15 and 33 to the owner's 2026-11-15 decisions. Local tests and implemented views support the cases below; the hosted CI gate for the exact Phase 4 delivery commit passed in [run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858). The approved graphical convention is stepwise with an exact monthly table, without interpolation.
 
 | Case | Required behavior | Verification state |
 | --- | --- | --- |
