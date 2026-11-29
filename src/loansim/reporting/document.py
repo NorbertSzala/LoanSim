@@ -121,6 +121,46 @@ def historical_rate_notes(case: ReportCase) -> tuple[tuple[int, str], ...]:
     )
 
 
+def historical_source_notes(case: ReportCase) -> tuple[tuple[str, str], ...]:
+    """Present an imported version and assumptions separately from raw form JSON."""
+    original = case.snapshot.original_inputs
+    digest = original.get("historical_series_sha256")
+    if not isinstance(digest, str):
+        return ()
+    notes = [("Wersja szeregu CSV SHA-256", digest)]
+    details = original.get("historical_backtest")
+    if not isinstance(details, dict):
+        return tuple(notes)
+    notes.append(
+        (
+            "Status źródła",
+            "zweryfikowane" if details.get("source_verified") is True else "niezweryfikowane",
+        )
+    )
+    kinds = details.get("source_classifications")
+    if isinstance(kinds, list) and all(isinstance(kind, str) for kind in kinds):
+        notes.append(("Klasyfikacja wartości", ", ".join(kinds)))
+    assumption = details.get("mapping_assumption")
+    if isinstance(assumption, str):
+        notes.append(("Założenie backtestu", assumption))
+    as_of = details.get("as_of_date")
+    if isinstance(as_of, str):
+        notes.append(("Stan wiedzy na dzień", as_of))
+    historical = details.get("historical_months")
+    future = details.get("future_constant_months")
+    if type(historical) is int and type(future) is int:
+        notes.append(
+            ("Okresy szeregu", f"historyczne: {historical}; przyszłe stała stopa: {future}")
+        )
+    notes.append(
+        (
+            "Interpretacja",
+            "Symulacja według założeń użytkownika, nie odtworzenie historycznego produktu banku.",
+        )
+    )
+    return tuple(notes)
+
+
 def _same_financial_baseline(left: ScenarioSnapshot, right: ScenarioSnapshot) -> bool:
     return (
         left.terms == right.terms

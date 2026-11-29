@@ -174,3 +174,52 @@ The owner answered the grouped Phase 5 alternatives. These approvals do not auth
 | --- | --- | --- | --- | --- |
 | 2026-11-29 | Commit and push the reviewed Phase 5 worktree after fresh local checks and staged-diff review. | Keeping it local would leave no exact delivery SHA for the required hosted gate. | “zacommituj i wypchnij zminay”. | Phase 5 delivery commit `36619ae301e3aabc2017fa19549bc49fc72543da` on `origin/master`. |
 | 2026-11-29 | Correct the repository's Phase 5 status in a follow-up documentation commit after the exact-delivery hosted gate passed. | Rewriting the published delivery commit would change its SHA and require history rewriting; a follow-up commit preserves the verified delivery SHA. No new push instruction was given for this documentation commit. | “popraw status w commcie”. | Phase 5 status, plan, traceability, context, and log documents. |
+
+## Phase 6 authorization on 2026-11-29
+
+The owner's request to proceed to the next phase after Phase 5 closure authorizes Phase 6 work under source §§19–20 and 35. It does not settle provider rights and access, observation-to-period mapping, historical proxies, gap handling, backtesting interpretation, or cache retention. Those choices are pending separate responses and are not approved by silence. No staging, commit, push, full RRSO, or Phase 7 work is authorized by this instruction.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Start Phase 6 historical data and providers only; keep Phase 7 locked. | Phase 6 was locked in the prior roadmap; its data and financial conventions still need explicit decisions. | “przejdz do nastepnej fazy projektu” after Phase 5 closure. | Phase 6 source research, CSV import, provider abstraction, offline data handling, backtesting, tests, and documentation within approved material choices. |
+
+## Phase 6 data and backtesting choices on 2026-11-29
+
+The owner selected the following answers to grouped Phase 6 alternatives. The local CSV, maximum observation age, and retention details were settled in the next section; exact external provider access terms remain open. These approvals do not authorize Git staging, commit, push, or Phase 7.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Build local CSV and rate-series handling first. Do not automatically retrieve GPW Benchmark or NBP data until source rights and access methods are separately verified. | Immediate public-page retrieval could cross data-use restrictions; waiting for a licensed feed before any code would delay local import. | “CSV i lokalne dane teraz; automatyczne źródła dopiero po potwierdzeniu dostępu i praw (zalecane)”. | Provider boundary, CSV import, source policy. |
+| 2026-11-29 | For the simplified monthly model, select the latest value published before each model period starts and label this as a monthly reset, not a reconstruction of a particular contract's 3M/6M reset. | Requiring explicit month assignments avoids mapping but burdens users; contract-specific resets need separate rules and inputs. | “Ostatnia opublikowana wartość przed początkiem każdego miesiąca modelu, jawnie opisana jako miesięczny reset (zalecane)”. | Historical rate-path mapping, backtest disclosures, tests. |
+| 2026-11-29 | Reject gaps, apply no automatic proxies, preserve the exact data version, and label backtesting as a simulation under user-supplied assumptions. | Gap filling or implicit proxies could change payments without an observed value; presenting the result as an actual historical loan would overstate what rates alone establish. | “Odrzuć luki; bez automatycznych proxy; zachowaj wersję danych; backtest jako symulację przy założeniach użytkownika (zalecane)”. | Missing-data policy, provenance, versioned storage, analysis and GUI wording. |
+
+## Phase 6 local-data details on 2026-11-29
+
+These choices settle the local CSV, freshness, and storage rules. A future automatic source still needs verified access rights and a separate owner decision. No Git staging, commit, push, or Phase 7 work is authorized.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Support one documented UTF-8 CSV template with headers, ISO dates, and annual rates expressed in percent; do not infer columns, encoding, or units. | Configurable mapping would accommodate more files but make unit/date mistakes harder to detect; source-specific-only import would delay local use. | “Jeden opisany szablon UTF-8 z nagłówkami, datą ISO i stopą w procentach; bez automatycznego zgadywania (zalecane)”. | CSV schema, parser, user instructions and tests. |
+| 2026-11-29 | At each monthly reset, require a pre-start publication no older than 31 calendar days; reject an older selected value and show its date. | Prior-month calendar matching has different behavior at month ends; unlimited carry-forward could silently use stale rates. | “Wymagaj publikacji nie starszej niż 31 dni; starszą wartość odrzuć z podaniem daty (zalecane)”. | Monthly mapping, gap tests, GUI error. |
+| 2026-11-29 | Store every import as an immutable hash-identified version and retain it until explicit user deletion. | Replacing the latest version could break reproducibility; path-only storage would fail after a CSV file moves. | “Każdy import jako niezmienna wersja z hashem; zachowuj do jawnego usunięcia przez użytkownika (zalecane)”. | SQLite migration, import/version list, deletion workflow and round-trip tests. |
+
+## Phase 6 revision and deletion rules on 2026-11-29
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | At each monthly boundary choose the latest observation date whose publication was available before the boundary, then the latest available revision of that observation. | Taking the most recent publication event regardless of observation date could make a correction to an old value supersede a newer index value; rejecting every revised series would make valid history unusable. | “Najnowsza data obserwacji dostępna przed startem; dla tej daty ostatnia opublikowana korekta (zalecane)”. | Monthly selection and revision regression tests. |
+| 2026-11-29 | Reject deletion of an imported series version while a saved historical scenario refers to it; deletion is allowed after the linked scenarios are removed. | Duplicating the full series in every scenario increases storage and complicates removal; deleting the only source would weaken reproducibility. | “Zablokuj usunięcie wersji do czasu usunięcia powiązanych scenariuszy (zalecane)”. | SQLite linkage, version-deletion workflow, GUI confirmation and tests. |
+
+## Phase 6 post-audit rate-edit decision on 2026-11-29
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Editing a rate from an imported CSV converts the displayed rate path to a hypothetical path and removes its CSV-version binding. The original backtest remains reproducible if saved separately. | Locking imported rate rows would protect the source identity but prevent a direct what-if edit. Keeping the original observation label and hash after changing a value would falsely attribute the edited rate to the CSV. | “Zmiana tworzy ścieżkę hipotetyczną (zalecane)” in response to the post-audit choice. | Historical form, scenario provenance, save and export tests. |
+
+## Phase 6 delivery instruction on 2026-11-29
+
+The owner authorized the necessary remaining Phase 6 repairs, a delivery commit, and a push. This instruction does not approve automatic external retrieval or Phase 7, and the hosted exact-commit three-system gate is still required before marking Phase 6 complete.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | Make necessary remaining Phase 6 corrections, commit the reviewed local scope, and push it for hosted verification. | A local-only worktree has no delivered SHA for the required hosted gate; publication without fresh review and checks could ship a provenance defect. | “zrob commit, push i nanies pozostale niezbedne zmiany”. | Phase 6 local files, fresh verification, reviewed staging, delivery commit, push, and exact-commit CI inspection. |

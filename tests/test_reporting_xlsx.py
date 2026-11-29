@@ -105,7 +105,25 @@ def test_xlsx_lists_historical_rate_dates_as_readable_assumptions() -> None:
         ),
         date(2026, 3, 1),
     )
-    snapshot = ScenarioSnapshot({}, {}, terms, rate, OverpaymentPlan(), (), simulate(terms, rate))
+    snapshot = ScenarioSnapshot(
+        {
+            "historical_series_sha256": "a" * 64,
+            "historical_backtest": {
+                "source_verified": False,
+                "source_classifications": ["observed"],
+                "mapping_assumption": "Monthly reset; 31-day limit",
+                "as_of_date": "2026-03-01",
+                "historical_months": 2,
+                "future_constant_months": 0,
+            },
+        },
+        {},
+        terms,
+        rate,
+        OverpaymentPlan(),
+        (),
+        simulate(terms, rate),
+    )
     report = build_report(
         (ReportCase("Historyczny", "#3355AA", snapshot, "0.1.0"),),
         datetime(2026, 11, 29, tzinfo=UTC),
@@ -116,6 +134,10 @@ def test_xlsx_lists_historical_rate_dates_as_readable_assumptions() -> None:
         str(sheet.cell(row, 1).value): str(sheet.cell(row, 2).value)
         for row in range(1, sheet.max_row + 1)
     }
+
+    assert entries["Wersja szeregu CSV SHA-256"] == "a" * 64
+    assert entries["Klasyfikacja wartości"] == "observed"
+    assert "Monthly reset; 31-day limit" in entries["Założenie backtestu"]
 
     assert (
         "Rejestr A; obserwowano 2026-01-01; opublikowano 2026-01-15"

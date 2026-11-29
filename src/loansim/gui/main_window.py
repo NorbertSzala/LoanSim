@@ -1,9 +1,11 @@
 """Offline single-scenario workflow connecting Qt, core, and history."""
 
 import os
+import re
 from collections.abc import Callable
+from copy import deepcopy
 from dataclasses import replace
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
@@ -13,6 +15,7 @@ from PySide6.QtCore import QCoreApplication, QStandardPaths, QThreadPool, QTimer
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QScrollArea, QTabWidget
 
+from loansim.analysis.backtest import BacktestOutcome, run_historical_backtest
 from loansim.analysis.break_even import BreakEvenGrid, evaluate_break_even_grid
 from loansim.analysis.comparison import ScenarioProjection, project_scenario
 from loansim.analysis.optimization import (
@@ -27,7 +30,8 @@ from loansim.analysis.risk_sensitivity import RiskSensitivityGrid, evaluate_risk
 from loansim.analysis.sensitivity import SensitivityGrid, evaluate_sensitivity
 from loansim.analysis.stress import StressAdjustments, StressOutcome, evaluate_stress
 from loansim.core.amortization import simulate
-from loansim.core.rates import RatePlan
+from loansim.core.models import Charge, LoanTerms, OverpaymentPlan
+from loansim.core.rates import FixedRate, RatePlan, VariableRate
 from loansim.data.codec import ScenarioSnapshot
 from loansim.data.repository import (
     ComparisonSet,
@@ -39,6 +43,7 @@ from loansim.data.repository import (
 from loansim.gui.break_even_view import BreakEvenRequest, BreakEvenView
 from loansim.gui.comparison_chart import Axis, Metric
 from loansim.gui.comparison_view import ComparisonView
+from loansim.gui.historical_view import HistoricalView
 from loansim.gui.history_view import HistoryView
 from loansim.gui.optimization_view import OptimizationView
 from loansim.gui.results_view import ResultsView
@@ -47,6 +52,8 @@ from loansim.gui.scenario_form import ScenarioForm
 from loansim.gui.sensitivity_view import SensitivityView
 from loansim.gui.strings import localize_core_error, tr
 from loansim.gui.worker import Task
+from loansim.providers.models import RateSeries
+from loansim.providers.monthly import MonthlyRatePath, select_monthly_path
 from loansim.reporting.document import ReportCase, ReportSection, build_report
 from loansim.reporting.file import write_export
 from loansim.reporting.pdf import render_pdf
@@ -83,6 +90,8 @@ class LoanSimWindow(QMainWindow):
         self._generation = 0
         self._open_sequence = 0
         self._history_sequence = 0
+        self._historical_sequence = 0
+        self._historical_list_sequence = 0
         self._comparison_sequence = 0
         self._set_open_sequence = 0
         self._active_comparison_ids: tuple[str, ...] = ()
@@ -116,6 +125,7 @@ class LoanSimWindow(QMainWindow):
         self._preview_snapshot: ScenarioSnapshot | None = None
         self.current_id: str | None = None
         self.current_snapshot: ScenarioSnapshot | None = None
+        self._historical_baseline: ScenarioSnapshot | None = None
         self._snapshot_engine_version: str | None = None
         self._validation_timer = QTimer(self)
         self._validation_timer.setSingleShot(True)
@@ -132,6 +142,8 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.result_view, tr("tab_results"))
         self.history = HistoryView()
         self.tabs.addTab(self.history, tr("tab_history"))
+        self.historical_view = HistoricalView()
+        self.tabs.addTab(self.historical_view, tr("tab_historical"))
         self.comparison_view = ComparisonView()
         self.tabs.addTab(self.comparison_view, tr("tab_comparison"))
         self.sensitivity_view = SensitivityView()
@@ -169,6 +181,10 @@ class LoanSimWindow(QMainWindow):
         self.comparison_view.risk_requested.connect(self._run_risk_comparison)
         self.comparison_view.risk_inputs_changed.connect(self._risk_comparison_inputs_changed)
         self.history.sensitivity_requested.connect(self._show_sensitivity)
+        self.historical_view.import_requested.connect(self._import_historical)
+        self.historical_view.delete_requested.connect(self._delete_historical)
+        self.historical_view.run_requested.connect(self._run_historical)
+        self.historical_view.changed.connect(self._historical_changed)
         self.sensitivity_view.run_requested.connect(self._run_sensitivity)
         self.sensitivity_view.inputs_changed.connect(self._sensitivity_inputs_changed)
         self.risk_stress_view.run_requested.connect(self._run_risk)
@@ -179,6 +195,7 @@ class LoanSimWindow(QMainWindow):
         self.break_even_view.run_requested.connect(self._run_break_even)
         self.break_even_view.inputs_changed.connect(self._break_even_inputs_changed)
         self._refresh_history()
+        self._refresh_rate_series()
 
     def _repository(self) -> ScenarioRepository:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -216,6 +233,232 @@ class LoanSimWindow(QMainWindow):
             self._close_when_idle = False
             QTimer.singleShot(0, self.close)
 
+    def _historical_changed(self) -> None:
+        self._historical_sequence += 1
+        self.historical_view.selected_table.setRowCount(0)
+        self.historical_view.run_button.setEnabled(self.historical_view.series_combo.count() > 0)
+
+    def _refresh_rate_series(self, *, selected: str | None = None) -> None:
+        self._historical_list_sequence += 1
+        sequence = self._historical_list_sequence
+
+        def ready(series: tuple[RateSeries, ...]) -> None:
+            if sequence == self._historical_list_sequence:
+                self.historical_view.set_series(series, selected=selected)
+
+        def failed(message: str) -> None:
+            if sequence == self._historical_list_sequence:
+                self.historical_view.show_error(message)
+
+        self._run(
+            lambda: self._repository().list_rate_series(),
+            ready,
+            failed,
+        )
+
+    def _import_historical(self) -> None:
+        selected, _filter = QFileDialog.getOpenFileName(
+            self, tr("historical_import"), "", tr("historical_csv_filter")
+        )
+        if not selected:
+            return
+        self._historical_changed()
+        self.historical_view.import_button.setEnabled(False)
+
+        def import_file() -> RateSeries:
+            return self._repository().import_rate_series(Path(selected).read_bytes())
+
+        def ready(series: RateSeries) -> None:
+            self.historical_view.import_button.setEnabled(True)
+            self.historical_view.message.setText(
+                tr("historical_imported", hash=series.content_sha256)
+            )
+            self._refresh_rate_series(selected=series.content_sha256)
+
+        def failed(message: str) -> None:
+            self.historical_view.import_button.setEnabled(True)
+            self.historical_view.show_error(message)
+
+        self._run(import_file, ready, failed)
+
+    def _delete_historical(self, digest: str) -> None:
+        if (
+            QMessageBox.question(
+                self, tr("historical_delete_title"), tr("historical_delete_question")
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        self._historical_changed()
+        self.historical_view.delete_button.setEnabled(False)
+
+        def deleted(_value: object) -> None:
+            self.historical_view.message.setText(tr("historical_deleted"))
+            self._refresh_rate_series()
+
+        def failed(message: str) -> None:
+            self.historical_view.delete_button.setEnabled(True)
+            self.historical_view.show_error(
+                tr("historical_linked") if "linked to a saved scenario" in message else message
+            )
+
+        self._run(lambda: self._repository().delete_rate_series(digest), deleted, failed)
+
+    @staticmethod
+    def _historical_form_state(
+        original: dict[str, object], path: MonthlyRatePath, start_date: date
+    ) -> dict[str, object]:
+        state = deepcopy(original)
+        fields = cast(dict[str, str], state["fields"])
+        first = path.rate_plan.observations[0]
+        fields.update(
+            {
+                "start_date": start_date.isoformat(),
+                "nominal_annual": str(first.index_annual + path.rate_plan.margin),
+                "index_annual": str(first.index_annual),
+                "margin": str(path.rate_plan.margin),
+                "index_name": path.rate_plan.index_name,
+                "as_of_date": path.rate_plan.as_of_date.isoformat(),
+            }
+        )
+        locks = cast(list[str], state["locks"])
+        for key in ("nominal_annual", "index_annual", "margin"):
+            if key not in locks:
+                locks.append(key)
+        state["rate_type"] = "variable"
+        state["rate_path"] = [
+            [
+                str(point.period),
+                str(point.index_annual),
+                point.kind,
+                point.source_name,
+                point.observed_on.isoformat() if point.observed_on else "",
+                point.published_on.isoformat() if point.published_on else "",
+            ]
+            for point in path.rate_plan.observations
+        ]
+        return state
+
+    def _run_historical(self, digest: str, start_text: str) -> None:
+        if self._dirty and (
+            QMessageBox.question(self, tr("unsaved_title"), tr("open_discard_question"))
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        try:
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", start_text) is None:
+                raise ValueError(tr("historical_start_date"))
+            start_date = date.fromisoformat(start_text)
+            margin = self.form.historical_margin()
+            terms, _rate, overpayments, charges = self.form.build_inputs(
+                rate_override=FixedRate(Decimal("0")), start_date_override=start_date
+            )
+            original = self.form.export_state()
+        except ValueError as error:
+            self.historical_view.show_error(str(error))
+            return
+        self._historical_sequence += 1
+        sequence = self._historical_sequence
+        generation = self._generation
+        self.historical_view.run_button.setEnabled(False)
+
+        def calculate() -> tuple[BacktestOutcome, MonthlyRatePath]:
+            series = self._repository().get_rate_series(digest)
+            if series is None:
+                raise ValueError("rate-series version is missing")
+            path = select_monthly_path(
+                series,
+                start_date=start_date,
+                term_months=terms.term_months,
+                margin=margin,
+                as_of_date=date.today(),
+            )
+            outcome = run_historical_backtest(
+                terms,
+                path.rate_plan,
+                overpayments,
+                charges,
+                original_inputs=self._historical_form_state(original, path, start_date),
+                derived_inputs={},
+                series_sha256=path.series_sha256,
+                source_verified=path.source_verified,
+                source_classifications=tuple(
+                    point.kind.value for point in path.selected_observations
+                ),
+                mapping_assumption=path.assumption,
+            )
+            return outcome, path
+
+        def ready(value: tuple[BacktestOutcome, MonthlyRatePath]) -> None:
+            if sequence == self._historical_sequence:
+                self.historical_view.run_button.setEnabled(True)
+            if sequence != self._historical_sequence or generation != self._generation:
+                return
+            outcome, path = value
+            prior_state = self.form.export_state()
+            prior_derived = self.form.derived_state()
+            self._loading = True
+            try:
+                self.form.load_state(outcome.snapshot.original_inputs)
+                restored = self.form.build_inputs()
+                if restored != (
+                    outcome.snapshot.terms,
+                    outcome.snapshot.rate_plan,
+                    outcome.snapshot.overpayments,
+                    outcome.snapshot.charges,
+                ):
+                    raise ValueError("historical form does not reproduce saved inputs")
+                snapshot = replace(
+                    outcome.snapshot,
+                    original_inputs={
+                        **self.form.export_state(),
+                        "historical_series_sha256": path.series_sha256,
+                        "historical_backtest": outcome.snapshot.original_inputs[
+                            "historical_backtest"
+                        ],
+                    },
+                    derived_inputs=self.form.derived_state(),
+                )
+            except ValueError as error:
+                self.form.load_state(prior_state, prior_derived)
+                self.historical_view.show_error(str(error))
+                return
+            finally:
+                self._loading = False
+                self.historical_view.run_button.setEnabled(True)
+            self._generation += 1
+            self._validation_timer.stop()
+            self._preview_snapshot = None
+            self._clear_current_analysis()
+            self.current_id = None
+            self.current_snapshot = snapshot
+            self._historical_baseline = snapshot
+            self._snapshot_engine_version = None
+            self._dirty = True
+            self.result_view.set_result(snapshot.result, scenario_color=self.form.color.text())
+            self.historical_view.show_selected(path.selected_observations)
+            self.historical_view.message.setText(
+                tr(
+                    "historical_ready",
+                    historical=outcome.historical_months,
+                    future=outcome.future_constant_months,
+                )
+            )
+            self.tabs.setCurrentWidget(self.result_view)
+
+        def failed(message: str) -> None:
+            if sequence == self._historical_sequence:
+                self.historical_view.run_button.setEnabled(True)
+                if generation != self._generation:
+                    return
+                if message.startswith("no rate published"):
+                    message = tr("historical_missing", detail=message)
+                elif "older than 31 days" in message:
+                    message = tr("historical_stale", detail=message)
+                self.historical_view.show_error(message)
+
+        self._run(calculate, ready, failed)
+
     def _clear_current_analysis(self) -> None:
         self._stress_section = None
         self._risk_grid_section = None
@@ -234,12 +477,26 @@ class LoanSimWindow(QMainWindow):
         self._dirty = True
         self._validation_timer.stop()
         original = self.form.export_state()
+        if self._historical_baseline is not None and not self._same_historical_rate_state(
+            original, self._historical_baseline.original_inputs
+        ):
+            self._loading = True
+            try:
+                self.form.make_rate_path_hypothetical()
+            finally:
+                self._loading = False
+            self._historical_baseline = None
+            original = self.form.export_state()
+            self.historical_view.selected_table.setRowCount(0)
+            self.historical_view.message.setText(tr("historical_detached"))
         snapshot = self.current_snapshot or self._preview_snapshot
         if snapshot is not None and self._same_financial_state(original, snapshot.original_inputs):
-            updated = replace(
-                snapshot,
-                original_inputs=original,
-            )
+            provenance = {
+                key: value
+                for key, value in snapshot.original_inputs.items()
+                if key in ("historical_series_sha256", "historical_backtest")
+            }
+            updated = replace(snapshot, original_inputs={**original, **provenance})
             valid = not self.form.error_text
             if valid and self.current_snapshot is not None:
                 self._loading = True
@@ -268,6 +525,69 @@ class LoanSimWindow(QMainWindow):
             self._validation_timer.start()
 
     @staticmethod
+    def _same_historical_rate_state(current: dict[str, object], saved: dict[str, object]) -> bool:
+        if current.get("rate_type") != saved.get("rate_type") or current.get(
+            "rate_path"
+        ) != saved.get("rate_path"):
+            return False
+        current_fields = current.get("fields")
+        saved_fields = saved.get("fields")
+        if not isinstance(current_fields, dict) or not isinstance(saved_fields, dict):
+            return False
+        return all(
+            current_fields.get(key) == saved_fields.get(key)
+            for key in (
+                "start_date",
+                "term_months",
+                "nominal_annual",
+                "index_annual",
+                "margin",
+                "index_name",
+                "as_of_date",
+            )
+        )
+
+    @staticmethod
+    def _calculate_form_snapshot(
+        original: dict[str, object],
+        derived: dict[str, object],
+        terms: LoanTerms,
+        rate: RatePlan,
+        plan: OverpaymentPlan,
+        charges: tuple[Charge, ...],
+        historical_baseline: ScenarioSnapshot | None,
+    ) -> ScenarioSnapshot:
+        if historical_baseline is not None:
+            if not isinstance(rate, VariableRate):
+                raise ValueError("historical rate path is invalid")
+            details = cast(
+                dict[str, object], historical_baseline.original_inputs["historical_backtest"]
+            )
+            return run_historical_backtest(
+                terms,
+                rate,
+                plan,
+                charges,
+                original_inputs=original,
+                derived_inputs=derived,
+                series_sha256=cast(
+                    str, historical_baseline.original_inputs["historical_series_sha256"]
+                ),
+                source_verified=cast(bool, details["source_verified"]),
+                source_classifications=tuple(cast(list[str], details["source_classifications"])),
+                mapping_assumption=cast(str, details["mapping_assumption"]),
+            ).snapshot
+        return ScenarioSnapshot(
+            original,
+            derived,
+            terms,
+            rate,
+            plan,
+            charges,
+            simulate(terms, rate, plan, charges=charges),
+        )
+
+    @staticmethod
     def _same_financial_state(current: dict[str, object], saved: dict[str, object]) -> bool:
         current_fields = current.get("fields")
         saved_fields = saved.get("fields")
@@ -277,7 +597,9 @@ class LoanSimWindow(QMainWindow):
             key: value for key, value in current.items() if key not in ("fields", "notes")
         }
         saved_inputs = {
-            key: value for key, value in saved.items() if key not in ("fields", "notes")
+            key: value
+            for key, value in saved.items()
+            if key not in ("fields", "notes", "historical_series_sha256", "historical_backtest")
         }
         current_money = {
             key: value for key, value in current_fields.items() if key not in ("name", "color")
@@ -307,16 +629,11 @@ class LoanSimWindow(QMainWindow):
             self.form.set_external_error(str(error))
             return
         generation = self._generation
+        historical_baseline = self._historical_baseline
 
         def calculation() -> ScenarioSnapshot:
-            return ScenarioSnapshot(
-                original,
-                derived,
-                terms,
-                rate,
-                plan,
-                charges,
-                simulate(terms, rate, plan, charges=charges),
+            return self._calculate_form_snapshot(
+                original, derived, terms, rate, plan, charges, historical_baseline
             )
 
         def ready(snapshot: ScenarioSnapshot) -> None:
@@ -349,17 +666,12 @@ class LoanSimWindow(QMainWindow):
             self.form.error_label.setText(str(error))
             return
         generation = self._generation
+        historical_baseline = self._historical_baseline
         self.form.calculate_button.setEnabled(False)
 
         def calculation() -> ScenarioSnapshot:
-            return ScenarioSnapshot(
-                original,
-                derived,
-                terms,
-                rate,
-                plan,
-                charges,
-                simulate(terms, rate, plan, charges=charges),
+            return self._calculate_form_snapshot(
+                original, derived, terms, rate, plan, charges, historical_baseline
             )
 
         def ready(snapshot: ScenarioSnapshot) -> None:
@@ -1108,6 +1420,11 @@ class LoanSimWindow(QMainWindow):
             self._clear_current_analysis()
             self.current_id = record.id
             self.current_snapshot = record.snapshot
+            self._historical_baseline = (
+                record.snapshot
+                if "historical_series_sha256" in record.snapshot.original_inputs
+                else None
+            )
             self._snapshot_engine_version = record.engine_version
             self._dirty = False
             self.result_view.set_result(

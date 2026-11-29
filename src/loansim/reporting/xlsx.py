@@ -20,6 +20,7 @@ from loansim.reporting.document import (
     ReportDocument,
     ReportSection,
     historical_rate_notes,
+    historical_source_notes,
 )
 
 MONEY_FORMAT = '#,##0.00 "PLN"'
@@ -222,6 +223,12 @@ def _assumptions(sheet: Worksheet, document: ReportDocument, exact_cells: list[C
             ):
                 cell.alignment = Alignment(wrap_text=True, vertical="top")
                 sheet.row_dimensions[row].height = 42
+        for label, note in historical_source_notes(case):
+            row += 1
+            _text(sheet, f"A{row}", label)
+            _text(sheet, f"B{row}", note)
+            sheet[f"B{row}"].alignment = Alignment(wrap_text=True, vertical="top")
+            sheet.row_dimensions[row].height = 42
         for period, note in historical_rate_notes(case):
             row += 1
             _text(sheet, f"A{row}", f"Obserwacja stopy {period}")

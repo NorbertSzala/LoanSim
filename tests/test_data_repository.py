@@ -1,17 +1,299 @@
 """SQLite history tests with real files and transactions."""
 
+import hashlib
 import sqlite3
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
-from loansim.data.codec import encode_snapshot
+from loansim.analysis.backtest import run_historical_backtest
+from loansim.core.amortization import simulate
+from loansim.core.models import InstallmentType, LoanTerms, OverpaymentPlan
+from loansim.core.rates import VariableRate
+from loansim.data.codec import ScenarioSnapshot, encode_snapshot
 from loansim.data.repository import ScenarioRepository
+from loansim.providers.models import RateSeries
+from loansim.providers.monthly import select_monthly_path
 from test_data_codec import sample_snapshot
+
+_RATE_CSV = (
+    b"index_name,tenor,index_definition,source_name,observed_on,published_on,annual_percent,kind\n"
+    b"TEST 1M,1M,Synthetic index,Synthetic test source,2025-01-02,2025-01-03,3.5,synthetic\n"
+)
+_HISTORICAL_RATE_CSV = (
+    b"index_name,tenor,index_definition,source_name,observed_on,published_on,annual_percent,kind\n"
+    b"TEST INDEX,1M,Fictional index,User test CSV,2024-12-30,2024-12-31,12,reconstructed\n"
+    b"TEST INDEX,1M,Fictional index,User test CSV,2025-01-30,2025-01-31,24,reconstructed\n"
+)
+
+
+def _historical_snapshot(series: RateSeries) -> ScenarioSnapshot:
+    terms = LoanTerms(Decimal("1000.00"), 2, date(2025, 1, 1), InstallmentType.DECLINING)
+    path = select_monthly_path(
+        series,
+        start_date=terms.start_date,
+        term_months=terms.term_months,
+        margin=Decimal("0"),
+        as_of_date=date(2025, 2, 1),
+    )
+    return run_historical_backtest(
+        terms,
+        path.rate_plan,
+        OverpaymentPlan(),
+        (),
+        original_inputs={},
+        derived_inputs={},
+        series_sha256=series.content_sha256,
+        source_verified=False,
+        source_classifications=("reconstructed",),
+        mapping_assumption=path.assumption,
+    ).snapshot
+
+
+def test_rate_import_is_immutable_and_survives_reopen_without_source_file(tmp_path: Path) -> None:
+    path = tmp_path / "history.sqlite3"
+    source = tmp_path / "rates.csv"
+    source.write_bytes(_RATE_CSV)
+    imported_at = datetime(2026, 11, 29, tzinfo=UTC)
+    repo = ScenarioRepository(path)
+
+    first = repo.import_rate_series(source.read_bytes(), imported_at=imported_at)
+    source.unlink()
+    second = repo.import_rate_series(_RATE_CSV, imported_at=datetime(2026, 11, 30, tzinfo=UTC))
+    reopened = ScenarioRepository(path)
+
+    assert first.content_sha256 == hashlib.sha256(_RATE_CSV).hexdigest()
+    assert second == first
+    assert reopened.get_rate_series(first.content_sha256) == first
+    assert reopened.list_rate_series() == (first,)
+
+
+def test_rate_import_keeps_changed_file_as_a_separate_version(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    first = repo.import_rate_series(_RATE_CSV, imported_at=datetime(2026, 11, 29, tzinfo=UTC))
+    revised = _RATE_CSV.replace(b"3.5,synthetic", b"3.6,synthetic")
+    second = repo.import_rate_series(revised, imported_at=datetime(2026, 11, 30, tzinfo=UTC))
+
+    assert first.content_sha256 != second.content_sha256
+    assert repo.get_rate_series(first.content_sha256) == first
+    assert repo.get_rate_series(second.content_sha256) == second
+    assert repo.list_rate_series() == (second, first)
+
+
+def test_rate_import_rejects_invalid_csv_without_storing_a_version(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+
+    with pytest.raises(ValueError, match="header"):
+        repo.import_rate_series(
+            b"not-a-rate-series", imported_at=datetime(2026, 11, 29, tzinfo=UTC)
+        )
+
+    assert repo.list_rate_series() == ()
+
+
+def test_rate_version_integrity_detects_modified_source_bytes(tmp_path: Path) -> None:
+    path = tmp_path / "history.sqlite3"
+    repo = ScenarioRepository(path)
+    saved = repo.import_rate_series(_RATE_CSV, imported_at=datetime(2026, 11, 29, tzinfo=UTC))
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            "UPDATE rate_series_versions SET raw_csv=? WHERE content_sha256=?",
+            (_RATE_CSV + b" ", saved.content_sha256),
+        )
+
+    with pytest.raises(ValueError, match="integrity"):
+        repo.get_rate_series(saved.content_sha256)
+
+
+def test_linked_rate_version_cannot_be_deleted_until_all_scenarios_are_removed(
+    tmp_path: Path,
+) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    series = repo.import_rate_series(
+        _HISTORICAL_RATE_CSV, imported_at=datetime(2026, 11, 29, tzinfo=UTC)
+    )
+    first = repo.save("Historical", "#3355AA", "", _historical_snapshot(series))
+    copy = repo.duplicate(first.id, "Historical copy")
+
+    with pytest.raises(ValueError, match="linked"):
+        repo.delete_rate_series(series.content_sha256)
+    repo.delete(first.id)
+    with pytest.raises(ValueError, match="linked"):
+        repo.delete_rate_series(series.content_sha256)
+    repo.delete(copy.id)
+    repo.delete_rate_series(series.content_sha256)
+
+    assert repo.get_rate_series(series.content_sha256) is None
+
+
+def test_historical_scenario_cannot_reference_an_unknown_rate_version(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    snapshot = sample_snapshot()
+    original = dict(snapshot.original_inputs)
+    original["historical_series_sha256"] = "a" * 64
+
+    with pytest.raises(ValueError, match="missing"):
+        repo.save("Historical", "#3355AA", "", replace(snapshot, original_inputs=original))
+
+    assert repo.list_scenarios() == ()
+
+
+def test_historical_scenario_rejects_an_unrelated_rate_plan_and_result(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    unrelated = sample_snapshot()
+    claimed = replace(
+        unrelated,
+        original_inputs={
+            **unrelated.original_inputs,
+            **_historical_snapshot(series).original_inputs,
+        },
+    )
+
+    with pytest.raises(ValueError, match="historical.*rate path|historical.*result"):
+        repo.save("False history", "#3355AA", "", claimed)
+    assert repo.list_scenarios() == ()
+
+
+def test_historical_scenario_rejects_a_result_unrelated_to_its_csv_path(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    historical = _historical_snapshot(series)
+    incorrect = replace(historical, result=sample_snapshot().result)
+
+    with pytest.raises(ValueError, match="historical result"):
+        repo.save("False result", "#3355AA", "", incorrect)
+    assert repo.list_scenarios() == ()
+
+
+def test_historical_form_rate_rows_must_match_saved_rate_plan_on_save_and_reopen(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "history.sqlite3"
+    repo = ScenarioRepository(db)
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    historical = _historical_snapshot(series)
+    assert isinstance(historical.rate_plan, VariableRate)
+    rows = [
+        [
+            str(point.period),
+            str(point.index_annual),
+            point.kind,
+            point.source_name,
+            point.observed_on.isoformat() if point.observed_on else "",
+            point.published_on.isoformat() if point.published_on else "",
+        ]
+        for point in historical.rate_plan.observations
+    ]
+    consistent = replace(
+        historical,
+        original_inputs={**historical.original_inputs, "rate_path": rows},
+    )
+    saved = repo.save("Historical", "#3355AA", "", consistent)
+    changed_rows = [row.copy() for row in rows]
+    changed_rows[1] = ["2", "0.30", "hypothetical", "manual", "", ""]
+    misleading = replace(
+        historical,
+        original_inputs={**historical.original_inputs, "rate_path": changed_rows},
+    )
+
+    with pytest.raises(ValueError, match="historical form rate path"):
+        repo.save("Misleading", "#3355AA", "", misleading)
+    with sqlite3.connect(db) as connection:
+        payload = encode_snapshot(misleading)
+        connection.execute(
+            "UPDATE scenarios SET snapshot_json=?, snapshot_sha256=? WHERE id=?",
+            (payload, hashlib.sha256(payload.encode()).hexdigest(), saved.id),
+        )
+    with pytest.raises(ValueError, match="historical form rate path"):
+        repo.get(saved.id)
+
+
+def test_historical_form_rate_fields_must_match_saved_rate_plan(tmp_path: Path) -> None:
+    repo = ScenarioRepository(tmp_path / "history.sqlite3")
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    historical = _historical_snapshot(series)
+    assert isinstance(historical.rate_plan, VariableRate)
+    fields = {
+        "start_date": "2025-01-01",
+        "term_months": "2",
+        "index_name": historical.rate_plan.index_name,
+        "index_annual": "0.12",
+        "margin": "0",
+        "nominal_annual": "0.12",
+        "as_of_date": "2025-02-01",
+    }
+    consistent = replace(
+        historical,
+        original_inputs={**historical.original_inputs, "fields": fields},
+    )
+    repo.save("Historical", "#3355AA", "", consistent)
+    misleading = replace(
+        historical,
+        original_inputs={
+            **historical.original_inputs,
+            "fields": {**fields, "index_annual": "0.30"},
+        },
+    )
+
+    with pytest.raises(ValueError, match="historical form rate fields"):
+        repo.save("Misleading", "#3355AA", "", misleading)
+
+
+def test_reopen_rejects_missing_or_modified_linked_source(tmp_path: Path) -> None:
+    db = tmp_path / "history.sqlite3"
+    repo = ScenarioRepository(db)
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    saved = repo.save("Historical", "#3355AA", "", _historical_snapshot(series))
+
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            "UPDATE rate_series_versions SET raw_csv=? WHERE content_sha256=?",
+            (_HISTORICAL_RATE_CSV + b" ", series.content_sha256),
+        )
+    with pytest.raises(ValueError, match="integrity"):
+        repo.get(saved.id)
+
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            "DELETE FROM rate_series_versions WHERE content_sha256=?", (series.content_sha256,)
+        )
+    with pytest.raises(ValueError, match="missing"):
+        repo.get(saved.id)
+
+
+def test_reopen_rejects_a_rewritten_rate_path_under_the_original_csv_hash(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "history.sqlite3"
+    repo = ScenarioRepository(db)
+    series = repo.import_rate_series(_HISTORICAL_RATE_CSV)
+    historical = _historical_snapshot(series)
+    saved = repo.save("Historical", "#3355AA", "", historical)
+    assert isinstance(historical.rate_plan, VariableRate)
+    first, second = historical.rate_plan.observations
+    changed_plan = replace(
+        historical.rate_plan,
+        observations=(first, replace(second, index_annual=Decimal("0.30"))),
+    )
+    misleading = replace(
+        historical,
+        rate_plan=changed_plan,
+        result=simulate(historical.terms, changed_plan, historical.overpayments),
+    )
+    payload = encode_snapshot(misleading)
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            "UPDATE scenarios SET snapshot_json=?, snapshot_sha256=? WHERE id=?",
+            (payload, hashlib.sha256(payload.encode()).hexdigest(), saved.id),
+        )
+
+    with pytest.raises(ValueError, match="historical rate path"):
+        repo.get(saved.id)
 
 
 def test_create_reopen_update_duplicate_delete(tmp_path: Path) -> None:
@@ -275,6 +557,13 @@ def test_version_four_comparison_set_migrates_to_default_view(tmp_path: Path) ->
     db = tmp_path / "history.sqlite3"
     with sqlite3.connect(db) as connection:
         connection.execute(
+            "CREATE TABLE scenarios (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
+            "color TEXT NOT NULL, notes TEXT NOT NULL, created_at TEXT NOT NULL, "
+            "modified_at TEXT NOT NULL, snapshot_json TEXT NOT NULL, "
+            "engine_version TEXT NOT NULL, snapshot_sha256 TEXT NOT NULL, "
+            "group_name TEXT NOT NULL, labels_json TEXT NOT NULL)"
+        )
+        connection.execute(
             "CREATE TABLE comparison_sets (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
             "scenario_ids_json TEXT NOT NULL, created_at TEXT NOT NULL, modified_at TEXT NOT NULL)"
         )
@@ -292,7 +581,7 @@ def test_version_four_comparison_set_migrates_to_default_view(tmp_path: Path) ->
     assert restored.axis == "period"
     assert restored.visible_ids == ("second", "first")
     with sqlite3.connect(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
 
 
 def test_custom_labels_survive_edits_duplicate_and_reopen(tmp_path: Path) -> None:
@@ -433,7 +722,7 @@ def test_migrate_v1_preserves_existing_record(tmp_path: Path) -> None:
     assert old.snapshot == snapshot
     assert old.created_at == "2026-01-01T12:00:00+00:00"
     with sqlite3.connect(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 5
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
 
 
 def test_future_schema_is_rejected_without_mutation(tmp_path: Path) -> None:

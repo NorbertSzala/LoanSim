@@ -513,7 +513,15 @@ class ScenarioForm(QWidget):
             raise ValueError(tr("first_index_conflict"))
         return tuple(observations)
 
-    def build_inputs(self) -> tuple[LoanTerms, RatePlan, OverpaymentPlan, tuple[Charge, ...]]:
+    def historical_margin(self) -> Decimal:
+        """Read the user-entered decimal-fraction margin for a local rate series."""
+        margin = _number(self.fields["margin"].text(), "marża")
+        assert margin is not None
+        return margin
+
+    def build_inputs(
+        self, *, rate_override: RatePlan | None = None, start_date_override: date | None = None
+    ) -> tuple[LoanTerms, RatePlan, OverpaymentPlan, tuple[Charge, ...]]:
         """Build only validated core objects; all formulas remain in `core`."""
         if not self.name.text().strip():
             raise ValueError(tr("name_required"))
@@ -529,50 +537,57 @@ class ScenarioForm(QWidget):
         terms = LoanTerms(
             loan,
             term,
-            _date(self.fields["start_date"].text(), "start_date"),
+            start_date_override or _date(self.fields["start_date"].text(), "start_date"),
             InstallmentType(self.installment_type.currentData()),
             property_price=price,
             down_payment=down,
         )
-        rate_kind = self.rate_type.currentData()
-        nominal = _number(self.fields["nominal_annual"].text(), "stopa nominalna", required=False)
-        index = _number(self.fields["index_annual"].text(), "indeks", required=False)
-        margin = _number(self.fields["margin"].text(), "marża", required=False)
-        if rate_kind == "fixed":
-            if nominal is None:
-                raise ValueError(tr("nominal_missing"))
-            rate: RatePlan = FixedRate(nominal, tr("manual_source"))
+        if rate_override is not None:
+            rate = rate_override
         else:
-            if rate_kind.startswith("periodic"):
+            rate_kind = self.rate_type.currentData()
+            nominal = _number(
+                self.fields["nominal_annual"].text(), "stopa nominalna", required=False
+            )
+            index = _number(self.fields["index_annual"].text(), "indeks", required=False)
+            margin = _number(self.fields["margin"].text(), "marża", required=False)
+            if rate_kind == "fixed":
                 if nominal is None:
-                    raise ValueError(tr("periodic_nominal_missing"))
-                fixed_months = _integer(self.fields["fixed_months"].text(), "okres stały")
+                    raise ValueError(tr("nominal_missing"))
+                rate = FixedRate(nominal, tr("manual_source"))
             else:
-                fixed_months = 0
-            if rate_kind == "periodic_fixed":
-                assert nominal is not None
-                follow = _number(self.fields["follow_on_nominal"].text(), "stopa po okresie stałym")
-                assert follow is not None
-                rate = PeriodicallyFixedRate(
-                    nominal, fixed_months, FixedRate(follow, tr("follow_on_source"))
-                )
-            else:
-                if margin is None:
-                    raise ValueError(tr("margin_missing"))
-                if fixed_months:
-                    assert nominal is not None
-                first = fixed_months + 1
-                variable = VariableRate(
-                    self.fields["index_name"].text().strip(),
-                    margin,
-                    self._rate_observations(first, index),
-                    _date(self.fields["as_of_date"].text(), "as_of_date"),
-                )
-                if fixed_months:
-                    assert nominal is not None
-                    rate = PeriodicallyFixedRate(nominal, fixed_months, variable)
+                if rate_kind.startswith("periodic"):
+                    if nominal is None:
+                        raise ValueError(tr("periodic_nominal_missing"))
+                    fixed_months = _integer(self.fields["fixed_months"].text(), "okres stały")
                 else:
-                    rate = variable
+                    fixed_months = 0
+                if rate_kind == "periodic_fixed":
+                    assert nominal is not None
+                    follow = _number(
+                        self.fields["follow_on_nominal"].text(), "stopa po okresie stałym"
+                    )
+                    assert follow is not None
+                    rate = PeriodicallyFixedRate(
+                        nominal, fixed_months, FixedRate(follow, tr("follow_on_source"))
+                    )
+                else:
+                    if margin is None:
+                        raise ValueError(tr("margin_missing"))
+                    if fixed_months:
+                        assert nominal is not None
+                    first = fixed_months + 1
+                    variable = VariableRate(
+                        self.fields["index_name"].text().strip(),
+                        margin,
+                        self._rate_observations(first, index),
+                        _date(self.fields["as_of_date"].text(), "as_of_date"),
+                    )
+                    if fixed_months:
+                        assert nominal is not None
+                        rate = PeriodicallyFixedRate(nominal, fixed_months, variable)
+                    else:
+                        rate = variable
         regular = _number(self.fields["regular_extra"].text(), "stała nadpłata")
         cap = _number(self.fields["monthly_cap"].text(), "limit miesięczny", required=False)
         assert regular is not None
@@ -730,6 +745,16 @@ class ScenarioForm(QWidget):
             "one_time": self._table_state(self.one_time),
             "charges": self._table_state(self.charges),
         }
+
+    def make_rate_path_hypothetical(self) -> None:
+        """Detach imported observations after a user edits their rate path."""
+        state = self.export_state()
+        rows = state["rate_path"]
+        assert isinstance(rows, list)
+        state["rate_path"] = [
+            [row[0], row[1], "hypothetical", tr("manual_source"), "", ""] for row in rows
+        ]
+        self.load_state(state)
 
     @staticmethod
     def _table_state(table: QTableWidget) -> list[list[str]]:

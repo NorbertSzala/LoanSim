@@ -33,6 +33,7 @@ from loansim.reporting.document import (
     ReportCase,
     ReportDocument,
     historical_rate_notes,
+    historical_source_notes,
 )
 
 FONT_NAME = "LoanSimNotoSans"
@@ -207,6 +208,7 @@ def _case_assumptions(case: ReportCase, styles: dict[str, ParagraphStyle]) -> li
     ]
     if case.notes:
         statements.append("Notatka: " + case.notes)
+    statements.extend(f"{label}: {value}" for label, value in historical_source_notes(case))
     statements.extend(
         f"Obserwacja stopy {period}: {note}." for period, note in historical_rate_notes(case)
     )

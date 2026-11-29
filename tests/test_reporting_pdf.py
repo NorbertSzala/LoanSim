@@ -165,12 +165,33 @@ def test_pdf_shows_historical_observation_and_publication_dates() -> None:
         ),
         date(2026, 3, 1),
     )
-    snapshot = ScenarioSnapshot({}, {}, terms, rate, OverpaymentPlan(), (), simulate(terms, rate))
+    snapshot = ScenarioSnapshot(
+        {
+            "historical_series_sha256": "a" * 64,
+            "historical_backtest": {
+                "source_verified": False,
+                "source_classifications": ["observed"],
+                "mapping_assumption": "Monthly reset; 31-day limit",
+                "as_of_date": "2026-03-01",
+                "historical_months": 2,
+                "future_constant_months": 0,
+            },
+        },
+        {},
+        terms,
+        rate,
+        OverpaymentPlan(),
+        (),
+        simulate(terms, rate),
+    )
 
     content = _text(render_pdf(_document(snapshot)))
 
     assert "Rejestr A; obserwowano 2026-01-01; opublikowano 2026-01-15" in content
     assert "Rejestr B; obserwowano 2026-02-01; opublikowano 2026-02-15" in content
+    assert f"Wersja szeregu CSV SHA-256: {'a' * 64}" in content
+    assert "Klasyfikacja wartości: observed" in content
+    assert "Monthly reset; 31-day limit" in content
 
 
 def test_pdf_repeats_schedule_header_and_keeps_last_month_on_long_schedule() -> None:

@@ -7,15 +7,21 @@ import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal, InvalidOperation
 from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 from uuid import uuid4
 
+from loansim.core.amortization import simulate
+from loansim.core.rates import VariableRate
 from loansim.data.codec import ScenarioSnapshot, decode_snapshot, encode_snapshot
+from loansim.providers.csv_provider import load_csv_bytes
+from loansim.providers.models import RateSeries
+from loansim.providers.monthly import select_monthly_path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 7
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 _COMPARISON_METRICS = frozenset(
     (
@@ -143,10 +149,205 @@ class ScenarioRepository:
                     "TEXT NOT NULL DEFAULT 'null'"
                 )
                 connection.execute("PRAGMA user_version = 5")
+                current = 5
+            if current == 5:
+                connection.execute(
+                    "CREATE TABLE rate_series_versions (content_sha256 TEXT PRIMARY KEY, "
+                    "imported_at TEXT NOT NULL, raw_csv BLOB NOT NULL)"
+                )
+                connection.execute("PRAGMA user_version = 6")
+                current = 6
+            if current == 6:
+                connection.execute("ALTER TABLE scenarios ADD COLUMN rate_series_sha256 TEXT")
+                connection.execute("PRAGMA user_version = 7")
 
     @staticmethod
     def _digest(payload: str) -> str:
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _stored_rate_series(row: sqlite3.Row) -> RateSeries:
+        raw = row["raw_csv"]
+        if not isinstance(raw, bytes) or hashlib.sha256(raw).hexdigest() != row["content_sha256"]:
+            raise ValueError("rate-series source integrity check failed")
+        try:
+            imported_at = datetime.fromisoformat(row["imported_at"])
+            return load_csv_bytes(raw, imported_at=imported_at)
+        except (TypeError, ValueError) as error:
+            raise ValueError("stored rate-series version is invalid") from error
+
+    def import_rate_series(self, raw: bytes, *, imported_at: datetime | None = None) -> RateSeries:
+        """Keep the first exact import of each byte-identical local CSV version."""
+        when = imported_at if imported_at is not None else datetime.now(UTC)
+        series = load_csv_bytes(raw, imported_at=when)
+        with self._transaction() as connection:
+            previous = connection.execute(
+                "SELECT raw_csv FROM rate_series_versions WHERE content_sha256=?",
+                (series.content_sha256,),
+            ).fetchone()
+            if previous is None:
+                connection.execute(
+                    "INSERT INTO rate_series_versions "
+                    "(content_sha256, imported_at, raw_csv) VALUES (?, ?, ?)",
+                    (series.content_sha256, when.isoformat(), raw),
+                )
+            elif previous["raw_csv"] != raw:
+                raise ValueError("rate-series source integrity check failed")
+        saved = self.get_rate_series(series.content_sha256)
+        if saved is None:
+            raise RuntimeError("imported rate-series version disappeared")
+        return saved
+
+    def get_rate_series(self, content_sha256: str) -> RateSeries | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                "WHERE content_sha256=?",
+                (content_sha256,),
+            ).fetchone()
+        return self._stored_rate_series(row) if row is not None else None
+
+    def list_rate_series(self) -> tuple[RateSeries, ...]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                "ORDER BY imported_at DESC, content_sha256"
+            ).fetchall()
+        return tuple(self._stored_rate_series(row) for row in rows)
+
+    def delete_rate_series(self, content_sha256: str) -> None:
+        """Delete only an explicit version that no saved scenario needs."""
+        with self._transaction() as connection:
+            linked = connection.execute(
+                "SELECT 1 FROM scenarios WHERE rate_series_sha256=? LIMIT 1",
+                (content_sha256,),
+            ).fetchone()
+            if linked is not None:
+                raise ValueError("rate-series version is linked to a saved scenario")
+            cursor = connection.execute(
+                "DELETE FROM rate_series_versions WHERE content_sha256=?", (content_sha256,)
+            )
+            if cursor.rowcount != 1:
+                raise KeyError("rate-series version does not exist")
+
+    @staticmethod
+    def _historical_series_hash(snapshot: ScenarioSnapshot) -> str | None:
+        original = snapshot.original_inputs
+        if "historical_series_sha256" not in original:
+            return None
+        digest = original["historical_series_sha256"]
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise ValueError("historical rate-series version hash is invalid")
+        return digest
+
+    @staticmethod
+    def _validate_historical_snapshot(
+        snapshot: ScenarioSnapshot,
+        series: RateSeries,
+        *,
+        check_result_with_current_engine: bool = True,
+    ) -> None:
+        details = snapshot.original_inputs.get("historical_backtest")
+        if not isinstance(details, dict) or not isinstance(snapshot.rate_plan, VariableRate):
+            raise ValueError("historical rate path and provenance are required")
+        as_of_text = details.get("as_of_date")
+        if (
+            not isinstance(as_of_text, str)
+            or re.fullmatch(r"\d{4}-\d{2}-\d{2}", as_of_text) is None
+        ):
+            raise ValueError("historical as-of date is invalid")
+        try:
+            as_of_date = date.fromisoformat(as_of_text)
+            selected = select_monthly_path(
+                series,
+                start_date=snapshot.terms.start_date,
+                term_months=snapshot.terms.term_months,
+                margin=snapshot.rate_plan.margin,
+                as_of_date=as_of_date,
+            )
+        except ValueError as error:
+            raise ValueError("historical rate path cannot be reproduced from CSV") from error
+        if snapshot.rate_plan != selected.rate_plan:
+            raise ValueError("historical rate path does not match its CSV version")
+        if (
+            details.get("source_verified") is not series.source_verified
+            or details.get("source_classifications")
+            != sorted({point.kind.value for point in selected.selected_observations})
+            or details.get("mapping_assumption") != selected.assumption
+        ):
+            raise ValueError("historical source provenance does not match its CSV version")
+        if not check_result_with_current_engine:
+            return
+        expected = simulate(
+            snapshot.terms,
+            selected.rate_plan,
+            snapshot.overpayments,
+            charges=snapshot.charges,
+        )
+        if snapshot.result != expected:
+            raise ValueError("historical result does not match its CSV version")
+        if details.get("historical_months") != sum(
+            row.rate_source_kind == "historical" for row in expected.rows
+        ) or details.get("future_constant_months") != sum(
+            row.rate_source_kind == "constant_future" for row in expected.rows
+        ):
+            raise ValueError("historical period counts do not match the saved result")
+
+    @staticmethod
+    def _validate_historical_form_state(snapshot: ScenarioSnapshot) -> None:
+        """Prevent an editable form from contradicting its saved historical path."""
+        original = snapshot.original_inputs
+        if "rate_path" not in original and "fields" not in original:
+            return
+        if not isinstance(snapshot.rate_plan, VariableRate) or original.get("rate_type") not in (
+            None,
+            "variable",
+        ):
+            raise ValueError("historical form rate path does not match saved rate plan")
+        if "rate_path" in original:
+            expected = [
+                [
+                    str(point.period),
+                    str(point.index_annual),
+                    point.kind,
+                    point.source_name,
+                    point.observed_on.isoformat() if point.observed_on else "",
+                    point.published_on.isoformat() if point.published_on else "",
+                ]
+                for point in snapshot.rate_plan.observations
+            ]
+            if original["rate_path"] != expected:
+                raise ValueError("historical form rate path does not match saved rate plan")
+        if "fields" not in original:
+            return
+        fields = original["fields"]
+        if not isinstance(fields, dict):
+            raise ValueError("historical form rate fields are invalid")
+        text_values = {
+            "start_date": snapshot.terms.start_date.isoformat(),
+            "index_name": snapshot.rate_plan.index_name,
+            "as_of_date": snapshot.rate_plan.as_of_date.isoformat(),
+        }
+        if any(key in fields and fields[key] != value for key, value in text_values.items()):
+            raise ValueError("historical form rate fields do not match saved rate plan")
+        decimals = {
+            "index_annual": snapshot.rate_plan.observations[0].index_annual,
+            "margin": snapshot.rate_plan.margin,
+            "nominal_annual": (
+                snapshot.rate_plan.observations[0].index_annual + snapshot.rate_plan.margin
+            ),
+        }
+        try:
+            if "term_months" in fields and int(fields["term_months"]) != snapshot.terms.term_months:
+                raise ValueError("term differs")
+            if any(
+                key in fields
+                and (not isinstance(fields[key], str) or Decimal(fields[key]) != value)
+                for key, value in decimals.items()
+            ):
+                raise ValueError("rate differs")
+        except (ValueError, TypeError, InvalidOperation) as error:
+            raise ValueError("historical form rate fields do not match saved rate plan") from error
 
     @staticmethod
     def _validate(name: str, color: str, notes: str) -> None:
@@ -212,6 +413,7 @@ class ScenarioRepository:
     ) -> SavedScenario:
         """Insert or update atomically, preserving creation time on edits."""
         self._validate(name, color, notes)
+        linked_hash = self._historical_series_hash(snapshot)
         payload = encode_snapshot(snapshot)
         digest = self._digest(payload)
         now = datetime.now(UTC).isoformat()
@@ -231,14 +433,24 @@ class ScenarioRepository:
             raise ValueError("engine version for updates follows the explicit save kind")
         identifier = scenario_id or str(uuid4())
         with self._transaction() as connection:
+            if linked_hash is not None:
+                source_row = connection.execute(
+                    "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                    "WHERE content_sha256=?",
+                    (linked_hash,),
+                ).fetchone()
+                if source_row is None:
+                    raise ValueError("historical rate-series version is missing")
+                self._validate_historical_form_state(snapshot)
+                self._validate_historical_snapshot(snapshot, self._stored_rate_series(source_row))
             if scenario_id is None:
                 resolved_version = (
                     engine_version if engine_version is not None else version("loansim")
                 )
                 connection.execute(
                     "INSERT INTO scenarios (id, name, color, notes, created_at, modified_at, "
-                    "snapshot_json, engine_version, snapshot_sha256, group_name) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "snapshot_json, engine_version, snapshot_sha256, group_name, "
+                    "rate_series_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         identifier,
                         name.strip(),
@@ -250,11 +462,13 @@ class ScenarioRepository:
                         resolved_version,
                         digest,
                         group_name.strip() if group_name else "",
+                        linked_hash,
                     ),
                 )
             else:
                 previous = connection.execute(
-                    "SELECT snapshot_json, snapshot_sha256, engine_version FROM scenarios "
+                    "SELECT snapshot_json, snapshot_sha256, engine_version, "
+                    "rate_series_sha256 FROM scenarios "
                     "WHERE id=?",
                     (identifier,),
                 ).fetchone()
@@ -263,6 +477,8 @@ class ScenarioRepository:
                 if self._digest(previous["snapshot_json"]) != previous["snapshot_sha256"]:
                     raise ValueError("scenario snapshot integrity check failed")
                 prior_snapshot = decode_snapshot(previous["snapshot_json"])
+                if previous["rate_series_sha256"] != self._historical_series_hash(prior_snapshot):
+                    raise ValueError("historical rate-series link integrity check failed")
                 if save_kind == "metadata_only":
                     same_calculation = (
                         snapshot.terms == prior_snapshot.terms
@@ -282,7 +498,7 @@ class ScenarioRepository:
                 cursor = connection.execute(
                     "UPDATE scenarios SET name=?, color=?, notes=?, modified_at=?, "
                     "snapshot_json=?, engine_version=?, snapshot_sha256=?, "
-                    "group_name=COALESCE(?, group_name) WHERE id=?",
+                    "group_name=COALESCE(?, group_name), rate_series_sha256=? WHERE id=?",
                     (
                         name.strip(),
                         color,
@@ -292,6 +508,7 @@ class ScenarioRepository:
                         resolved_version,
                         digest,
                         group_name.strip() if group_name is not None else None,
+                        linked_hash,
                         identifier,
                     ),
                 )
@@ -307,10 +524,30 @@ class ScenarioRepository:
             row = connection.execute(
                 "SELECT * FROM scenarios WHERE id=?", (scenario_id,)
             ).fetchone()
+            source_row = (
+                connection.execute(
+                    "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                    "WHERE content_sha256=?",
+                    (row["rate_series_sha256"],),
+                ).fetchone()
+                if row is not None and row["rate_series_sha256"] is not None
+                else None
+            )
         if row is None:
             return None
         if self._digest(row["snapshot_json"]) != row["snapshot_sha256"]:
             raise ValueError("scenario snapshot integrity check failed")
+        snapshot = decode_snapshot(row["snapshot_json"])
+        if row["rate_series_sha256"] != self._historical_series_hash(snapshot):
+            raise ValueError("historical rate-series link integrity check failed")
+        if row["rate_series_sha256"] is not None:
+            if source_row is None:
+                raise ValueError("historical rate-series version is missing")
+            series = self._stored_rate_series(source_row)
+            self._validate_historical_form_state(snapshot)
+            self._validate_historical_snapshot(
+                snapshot, series, check_result_with_current_engine=False
+            )
         return SavedScenario(
             id=row["id"],
             name=row["name"],
@@ -319,7 +556,7 @@ class ScenarioRepository:
             modified_at=row["modified_at"],
             notes=row["notes"],
             engine_version=row["engine_version"],
-            snapshot=decode_snapshot(row["snapshot_json"]),
+            snapshot=snapshot,
             group_name=row["group_name"],
             labels=self._labels(row["labels_json"]),
         )

@@ -9,6 +9,42 @@ PL = {
     "tab_simulation": "Symulacja",
     "tab_results": "Wyniki",
     "tab_history": "Historia",
+    "tab_historical": "Dane historyczne",
+    "historical_intro": (
+        "Symulacja według założeń użytkownika. Lokalny CSV nie jest weryfikowanym "
+        "źródłem; reset stopy następuje co miesiąc. Wprowadź kwotę, okres, marżę "
+        "(ułamek roczny), nadpłaty i koszty na karcie Symulacja."
+    ),
+    "historical_series": "Wersja szeregu CSV",
+    "historical_start_date": "Data startu (RRRR-MM-DD)",
+    "historical_import": "Importuj CSV UTF-8",
+    "historical_delete": "Usuń wersję",
+    "historical_run": "Uruchom backtest",
+    "historical_unverified": (
+        "Źródło podane przez użytkownika jest niezweryfikowane. "
+        "Wynik nie odtwarza oferty ani harmonogramu banku."
+    ),
+    "historical_period": "Miesiąc",
+    "historical_observed": "Obserwacja",
+    "historical_published": "Publikacja",
+    "historical_percent": "Stopa indeksu (%)",
+    "historical_kind": "Klasyfikacja",
+    "historical_imported": "Zaimportowano niezmienną wersję CSV: {hash}.",
+    "historical_ready": (
+        "Symulacja według założeń użytkownika; miesięczny reset, źródło "
+        "niezweryfikowane. Okresy historyczne: {historical}; "
+        "przyszłe przy stałej stopie: {future}."
+    ),
+    "historical_missing": "Brak stopy opublikowanej przed początkiem miesiąca: {detail}",
+    "historical_stale": "Wybrana publikacja jest starsza niż 31 dni: {detail}",
+    "historical_linked": "Nie można usunąć: wersja jest powiązana z zapisanym scenariuszem.",
+    "historical_deleted": "Usunięto wybraną wersję szeregu.",
+    "historical_detached": (
+        "Zmieniona stopa tworzy ścieżkę hipotetyczną; powiązanie wyniku z CSV usunięto."
+    ),
+    "historical_delete_title": "Usuwanie wersji CSV",
+    "historical_delete_question": "Usunąć wersję CSV bez powiązanych scenariuszy?",
+    "historical_csv_filter": "Pliki CSV (*.csv)",
     "tab_comparison": "Porównanie",
     "tab_sensitivity": "Wrażliwość",
     "tab_risk": "Ryzyko i stres",
