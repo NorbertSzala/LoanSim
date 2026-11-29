@@ -3,13 +3,15 @@
 import os
 from collections.abc import Callable
 from dataclasses import replace
+from datetime import datetime
 from decimal import Decimal
+from importlib.metadata import version
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from PySide6.QtCore import QCoreApplication, QStandardPaths, QThreadPool, QTimer
 from PySide6.QtGui import QCloseEvent
-from PySide6.QtWidgets import QMainWindow, QMessageBox, QScrollArea, QTabWidget
+from PySide6.QtWidgets import QFileDialog, QMainWindow, QMessageBox, QScrollArea, QTabWidget
 
 from loansim.analysis.break_even import BreakEvenGrid, evaluate_break_even_grid
 from loansim.analysis.comparison import ScenarioProjection, project_scenario
@@ -45,6 +47,18 @@ from loansim.gui.scenario_form import ScenarioForm
 from loansim.gui.sensitivity_view import SensitivityView
 from loansim.gui.strings import localize_core_error, tr
 from loansim.gui.worker import Task
+from loansim.reporting.document import ReportCase, ReportSection, build_report
+from loansim.reporting.file import write_export
+from loansim.reporting.pdf import render_pdf
+from loansim.reporting.sections import (
+    break_even_section,
+    optimization_section,
+    risk_comparison_section,
+    risk_sensitivity_section,
+    sensitivity_section,
+    stress_section,
+)
+from loansim.reporting.xlsx import render_xlsx
 
 
 def _default_db_path() -> Path:
@@ -88,9 +102,16 @@ class LoanSimWindow(QMainWindow):
         self._break_even_sequence = 0
         self._break_even_input_revision = 0
         self._break_even_pair: tuple[SavedScenario, SavedScenario] | None = None
+        self._stress_section: ReportSection | None = None
+        self._risk_grid_section: ReportSection | None = None
+        self._optimization_section: ReportSection | None = None
+        self._sensitivity_section: ReportSection | None = None
+        self._risk_comparison_section: ReportSection | None = None
+        self._break_even_section: ReportSection | None = None
         self._loading = False
         self._dirty = False
         self._saving = False
+        self._exporting = False
         self._close_when_idle = False
         self._preview_snapshot: ScenarioSnapshot | None = None
         self.current_id: str | None = None
@@ -125,6 +146,8 @@ class LoanSimWindow(QMainWindow):
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
         self.result_view.save_button.clicked.connect(self._save)
+        self.result_view.export_pdf_button.clicked.connect(lambda: self._export_current("pdf"))
+        self.result_view.export_xlsx_button.clicked.connect(lambda: self._export_current("xlsx"))
         self.result_view.risk_button.clicked.connect(self._show_risk)
         self.result_view.optimization_button.clicked.connect(self._show_optimization)
         self.history.open_requested.connect(self._open)
@@ -136,6 +159,12 @@ class LoanSimWindow(QMainWindow):
         self.history.open_set_requested.connect(self._open_comparison_set)
         self.history.delete_set_requested.connect(self._delete_comparison_set)
         self.comparison_view.save_set_requested.connect(self._save_comparison_set)
+        self.comparison_view.export_pdf_button.clicked.connect(
+            lambda: self._export_comparison("pdf")
+        )
+        self.comparison_view.export_xlsx_button.clicked.connect(
+            lambda: self._export_comparison("xlsx")
+        )
         self.comparison_view.break_even_requested.connect(self._show_break_even)
         self.comparison_view.risk_requested.connect(self._run_risk_comparison)
         self.comparison_view.risk_inputs_changed.connect(self._risk_comparison_inputs_changed)
@@ -188,6 +217,9 @@ class LoanSimWindow(QMainWindow):
             QTimer.singleShot(0, self.close)
 
     def _clear_current_analysis(self) -> None:
+        self._stress_section = None
+        self._risk_grid_section = None
+        self._optimization_section = None
         self._risk_snapshot = None
         self._risk_sequence += 1
         self.risk_stress_view.clear_scenario()
@@ -398,6 +430,150 @@ class LoanSimWindow(QMainWindow):
 
         self._run(save, saved, failed)
 
+    def _set_export_busy(self, busy: bool) -> None:
+        self._exporting = busy
+        self.result_view.export_pdf_button.setEnabled(
+            not busy and self.current_snapshot is not None
+        )
+        self.result_view.export_xlsx_button.setEnabled(
+            not busy and self.current_snapshot is not None
+        )
+        self.comparison_view.set_export_enabled(not busy)
+
+    def _export_report(
+        self,
+        output_format: Literal["pdf", "xlsx"],
+        cases_factory: Callable[[], tuple[ReportCase, ...]],
+        sections: tuple[ReportSection, ...] = (),
+    ) -> None:
+        if self._exporting:
+            return
+        extension = f".{output_format}"
+        filter_text = tr(f"export_{output_format}_filter")
+        selected, _filter = QFileDialog.getSaveFileName(
+            self,
+            tr(f"export_{output_format}"),
+            str(Path.home() / f"LoanSim-raport{extension}"),
+            filter_text,
+        )
+        if not selected:
+            return
+        destination = Path(selected)
+        if not destination.suffix:
+            destination = destination.with_suffix(extension)
+        elif destination.suffix.lower() != extension:
+            QMessageBox.warning(
+                self,
+                tr("export_error_title"),
+                tr("export_extension_error", extension=extension),
+            )
+            return
+        replace_existing = False
+        if destination.exists() or destination.is_symlink():
+            replace_existing = (
+                QMessageBox.question(
+                    self,
+                    tr("export_replace_title"),
+                    tr("export_replace_question"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                == QMessageBox.StandardButton.Yes
+            )
+            if not replace_existing:
+                return
+        generated_at = datetime.now().astimezone()
+        self._set_export_busy(True)
+
+        def export() -> Path:
+            document = build_report(cases_factory(), generated_at, sections=sections)
+            payload = render_pdf(document) if output_format == "pdf" else render_xlsx(document)
+            write_export(destination, payload, replace_existing=replace_existing)
+            return destination
+
+        def saved(path: Path) -> None:
+            self._set_export_busy(False)
+            self.statusBar().showMessage(tr("export_success", path=path))
+
+        def failed(message: str) -> None:
+            self._set_export_busy(False)
+            self.statusBar().showMessage(message)
+            QMessageBox.warning(self, tr("export_error_title"), message)
+
+        self._run(export, saved, failed)
+
+    def _export_current(self, output_format: Literal["pdf", "xlsx"]) -> None:
+        snapshot = self.current_snapshot
+        if snapshot is None or self.form.error_text:
+            return
+        saved_id = self.current_id if not self._dirty else None
+        name = self.form.name.text()
+        color = self.form.color.text()
+        notes = self.form.notes.toPlainText()
+        engine_version = self._snapshot_engine_version or version("loansim")
+
+        def cases() -> tuple[ReportCase, ...]:
+            if saved_id is not None:
+                saved = self._repository().get(saved_id)
+                if saved is None or saved.snapshot != snapshot:
+                    raise ValueError(tr("export_stale_scenario"))
+                return (ReportCase.from_saved(saved),)
+            return (ReportCase(name, color, snapshot, engine_version, notes=notes),)
+
+        sections = tuple(
+            section
+            for section in (
+                self._stress_section,
+                self._risk_grid_section,
+                self._optimization_section,
+                self._sensitivity_section,
+            )
+            if section is not None
+        )
+        self._export_report(output_format, cases, sections)
+
+    def _export_comparison(self, output_format: Literal["pdf", "xlsx"]) -> None:
+        if self._exporting:
+            return
+        try:
+            selected = self.comparison_view.export_records()
+        except ValueError:
+            return
+
+        def cases() -> tuple[ReportCase, ...]:
+            repository = self._repository()
+            records = tuple(repository.get(record.id) for record in selected)
+            if any(
+                current is None
+                or current.modified_at != shown.modified_at
+                or current.snapshot != shown.snapshot
+                for current, shown in zip(records, selected, strict=True)
+            ):
+                raise ValueError(tr("export_stale_comparison"))
+            return tuple(ReportCase.from_saved(record) for record in records if record is not None)
+
+        selected_break_even = self._break_even_section
+        if (
+            selected_break_even is not None
+            and self.break_even_view.slice_selector.currentIndex() >= 0
+        ):
+            selected_break_even = replace(
+                selected_break_even,
+                assumptions=selected_break_even.assumptions
+                + (
+                    "Wybrany przekrój: "
+                    + self.break_even_view.slice_selector.currentText()
+                    + "; "
+                    + self.break_even_view.crossings_label.text(),
+                ),
+            )
+        sections = tuple(
+            section
+            for section in (self._risk_comparison_section, selected_break_even)
+            if section is not None
+        )
+        self._export_report(output_format, cases, sections)
+
     def _refresh_history(self) -> None:
         refresh_pair = self._break_even_pair
         refresh_grid = None
@@ -590,6 +766,7 @@ class LoanSimWindow(QMainWindow):
         )
 
     def _show_sensitivity(self, scenario_id: str) -> None:
+        self._sensitivity_section = None
         self._sensitivity_sequence += 1
         sequence = self._sensitivity_sequence
 
@@ -628,6 +805,7 @@ class LoanSimWindow(QMainWindow):
                 and input_revision == self._sensitivity_input_revision
             ):
                 self.sensitivity_view.set_grid(grid)
+                self._sensitivity_section = sensitivity_section(record, grid)
                 self.sensitivity_view.run_button.setEnabled(True)
 
         def failed(message: str) -> None:
@@ -647,6 +825,7 @@ class LoanSimWindow(QMainWindow):
         )
 
     def _sensitivity_inputs_changed(self) -> None:
+        self._sensitivity_section = None
         self._sensitivity_input_revision += 1
         if self._sensitivity_record is not None:
             self.sensitivity_view.run_button.setEnabled(True)
@@ -656,6 +835,8 @@ class LoanSimWindow(QMainWindow):
         if snapshot is None:
             return
         self._risk_sequence += 1
+        self._stress_section = None
+        self._risk_grid_section = None
         self._risk_snapshot = snapshot
         self.risk_stress_view.set_scenario(snapshot, self.form.name.text())
         self.tabs.setCurrentWidget(self.risk_stress_view)
@@ -676,6 +857,7 @@ class LoanSimWindow(QMainWindow):
                 and snapshot is self._risk_snapshot
             ):
                 self.risk_stress_view.set_outcome(outcome)
+                self._stress_section = stress_section(snapshot, household, changes, outcome)
 
         def failed(message: str) -> None:
             if (
@@ -688,11 +870,14 @@ class LoanSimWindow(QMainWindow):
         self._run(lambda: evaluate_stress(snapshot, household, changes), ready, failed)
 
     def _risk_inputs_changed(self) -> None:
+        self._stress_section = None
+        self._risk_grid_section = None
         self._risk_input_revision += 1
         if self._risk_snapshot is not None:
             self.risk_stress_view.run_button.setEnabled(True)
 
     def _risk_comparison_inputs_changed(self) -> None:
+        self._risk_comparison_section = None
         self._risk_comparison_input_revision += 1
 
     def _run_risk_comparison(
@@ -711,6 +896,9 @@ class LoanSimWindow(QMainWindow):
                 and comparison_sequence == self._comparison_sequence
             ):
                 self.comparison_view.set_risk_comparison(comparison)
+                self._risk_comparison_section = risk_comparison_section(
+                    records, household, comparison
+                )
 
         def failed(message: str) -> None:
             if (
@@ -738,6 +926,7 @@ class LoanSimWindow(QMainWindow):
                 and snapshot is self._risk_snapshot
             ):
                 self.risk_stress_view.set_sensitivity_grid(grid)
+                self._risk_grid_section = risk_sensitivity_section(snapshot, request, grid)
 
         def failed(message: str) -> None:
             if (
@@ -767,6 +956,7 @@ class LoanSimWindow(QMainWindow):
         if snapshot is None:
             return
         self._optimization_sequence += 1
+        self._optimization_section = None
         sequence = self._optimization_sequence
         self._optimization_snapshot = snapshot
         name = self.form.name.text()
@@ -812,6 +1002,7 @@ class LoanSimWindow(QMainWindow):
                 and snapshot is self._optimization_snapshot
             ):
                 self.optimization_view.set_result(result)
+                self._optimization_section = optimization_section(snapshot, space, limits, result)
 
         def failed(message: str) -> None:
             if (
@@ -824,9 +1015,11 @@ class LoanSimWindow(QMainWindow):
         self._run(lambda: search_candidates(snapshot, space, limits), ready, failed)
 
     def _optimization_inputs_changed(self) -> None:
+        self._optimization_section = None
         self._optimization_input_revision += 1
 
     def _show_break_even(self, fixed: SavedScenario, variable: SavedScenario) -> None:
+        self._break_even_section = None
         self._break_even_sequence += 1
         self._break_even_pair = fixed, variable
         self.break_even_view.set_pair(fixed, variable)
@@ -848,6 +1041,7 @@ class LoanSimWindow(QMainWindow):
                 and pair == self._break_even_pair
             ):
                 self.break_even_view.set_grid(grid)
+                self._break_even_section = break_even_section(pair, options, grid)
 
         def failed(message: str) -> None:
             if (
@@ -872,6 +1066,7 @@ class LoanSimWindow(QMainWindow):
         )
 
     def _break_even_inputs_changed(self) -> None:
+        self._break_even_section = None
         self._break_even_input_revision += 1
 
     def _open(self, scenario_id: str) -> None:

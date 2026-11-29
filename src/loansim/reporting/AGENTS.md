@@ -1,0 +1,3 @@
+# Reporting instructions
+
+Consume validated immutable scenario snapshots and comparison projections. Never call `core.simulate` or implement loan formulas in reporting. Preserve monetary values as `Decimal` until a format boundary, name currency and cost scope, and show stored rate and engine provenance. Export only through temporary sibling files with an explicit user choice before replacing an existing destination. Test parsed PDF and XLSX artifacts against independent financial references and inspect representative PDF pages visually. Root `AGENTS.md`, the approved decisions, and `harness/status.md` control phase and Git authorization.

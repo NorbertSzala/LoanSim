@@ -8,7 +8,11 @@ version = "0.1.0"
 description = "Offline mortgage scenario simulator with a deterministic calculation core"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["PySide6-Essentials>=6.8,<7"]
+dependencies = [
+    "openpyxl>=3.1,<4",
+    "PySide6-Essentials>=6.8,<7",
+    "reportlab>=4,<5",
+]
 
 [project.scripts]
 loansim = "loansim.__main__:main"
@@ -17,8 +21,11 @@ loansim = "loansim.__main__:main"
 dev = [
   "hypothesis>=6,<7",
   "mypy>=1.15,<2",
+  "pypdf>=6,<7",
   "pytest>=8,<10",
   "ruff>=0.11,<1",
+  "types-openpyxl>=3.1,<4",
+  "types-reportlab>=4,<5",
 ]
 
 [tool.hatch.build.targets.wheel]

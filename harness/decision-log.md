@@ -139,3 +139,31 @@ The owner selected the following answers to grouped alternatives and their follo
 | Date | Decision | Alternatives and consequence | Owner approval | Affected area |
 | --- | --- | --- | --- | --- |
 | 2026-11-21 | Apply all necessary Phase 4 corrections and create a commit after verification. Pushing and phase closure remain separate. | Leaving the changes uncommitted would prevent identifying an exact delivery SHA for the required hosted CI gate. A local commit alone does not run that gate. | “nanies wszelkie niezbedne poprawki a potem zrob commit”. | Phase 4 local worktree and Git delivery. |
+
+## Phase 5 authorization on 2026-11-21
+
+The owner instructed the agent to proceed to Phase 5 after the Phase 4 delivery commit passed exact-commit hosted Ubuntu, macOS, and Windows CI. This authorizes reporting and exports under source §§17–18 and 34. It does not itself settle report detail, layout, charts, file replacement, disclosures, or PDF library/font licensing. The owner has been asked for those decisions. No staging, commit, push, provider, full RRSO, or Phase 6–7 work is authorized by this instruction.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-21 | Start Phase 5 reporting and exports only; keep Phases 6–7 locked. | The prior roadmap kept Phase 5 locked until a separate owner instruction. | “przejdz do fazy 5”. | Reporting, export GUI, tests, and Phase 5 documentation within separately approved material choices. |
+
+## Phase 5 report choices on 2026-11-22
+
+The owner answered the grouped Phase 5 alternatives. These approvals do not authorize Git staging, commit, push, providers, full RRSO, or Phases 6–7.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-22 | Put summary and assumptions first, then the complete monthly schedule in both PDF and XLSX; include a comparison table for multiple selected scenarios. | A shortened PDF would be easier to scan but would require XLSX for monthly detail. | “Pełny harmonogram w PDF i XLSX (zalecane)”. | Report schema, PDF and XLSX layout, reconciliation tests. |
+| 2026-11-22 | Include principal-balance and cost-breakdown charts in both PDF and XLSX. | Charts only in one format or no charts would reduce size and implementation work but omit the same visual analysis from the other format. | “Wykresy w PDF i XLSX (zalecane)”. | Report charts, accessibility tables, visual tests. |
+| 2026-11-22 | Use an atomic write and replace an existing destination only after explicit confirmation in the GUI. | Automatic renaming avoids a confirmation but creates additional copies; silent replacement risks loss of a user file. | “Potwierdzenie zastąpienia (zalecane)”. | Export file writer and GUI flow. |
+| 2026-11-22 | Use ReportLab for PDF and bundle a Noto Sans font with its SIL OFL 1.1 license text. | Qt PDF with a system font would avoid the extra dependency and bundled font but vary across operating systems and may lack Polish glyphs. | “ReportLab + Noto Sans (zalecane)”. | PDF generator, package data, dependency and license review. |
+| 2026-11-22 | Print this exact disclosure in both formats: “Wyniki są szacunkową symulacją według opisanych założeń, nie ofertą kredytową. Mogą różnić się od harmonogramu banku. Uproszczony wskaźnik roczny nie jest ustawowym RRSO.” | Owner-supplied alternative wording could change the warning's meaning or require a separate legal review. | “Zatwierdzam podany tekst (zalecane)”. | Report disclosures and content tests. |
+| 2026-11-22 | Export a current valid calculation even before saving it to history, labeling that result as unsaved; also export selected saved comparisons. | Requiring a saved scenario would simplify provenance but add a save step before every single-case export. | “Aktualny wynik i zapisane porównania (zalecane)”. | Report case identity and GUI export entry points. |
+| 2026-11-22 | Include completed Phase 4 analysis outputs as optional report sections only while their inputs still match the exported scenario or comparison; disclose their assumptions. | Omitting these sections would simplify the report but fail to document the analyses the user just performed. Including stale results would misrepresent the scenario. | “Aktualne analizy jako sekcje opcjonalne (zalecane)”. | Report attachments, worker binding, GUI and content tests. |
+
+## Phase 5 XLSX precision decision on 2026-11-27
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-11-27 | Store values exceeding 15 significant digits as exact, visibly marked text in XLSX; keep values within that limit numeric. Label separate numeric chart helpers for over-limit values as visual approximations. | Refusing the export would preserve numeric purity but deny a valid report; silently rounding numeric cells would change validated amounts. Text cells preserve the displayed decimal value but cannot be used directly as spreadsheet numbers. | “wybieram tą opcje”, referring to the recommended exact-text option in the immediately preceding exchange. | XLSX summaries, schedules, assumptions, analyses, chart source data, documentation, and regression tests. |

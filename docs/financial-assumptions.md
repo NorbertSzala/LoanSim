@@ -1,6 +1,6 @@
 # Financial assumptions register
 
-Source: `source-requirements.md` §§8–10 and 23, followed by the owner's explicit Phase 1 modeling decisions and implementation authorization on 2026-10-25. These decisions specify an approximate, general mortgage simulator, not a bank-exact contract model. Phases 2 and 3 present or re-run the unchanged Phase 1 engine under disclosed assumptions. Phase 4 was authorized on 2026-11-15 under the choices in `harness/decision-log.md`; Phases 5–7 remain locked.
+Source: `source-requirements.md` §§8–10 and 23, followed by the owner's explicit Phase 1 modeling decisions and implementation authorization on 2026-10-25. These decisions specify an approximate, general mortgage simulator, not a bank-exact contract model. Phases 2 and 3 present or re-run the unchanged Phase 1 engine under disclosed assumptions. Phase 4 added analyses under the choices in `harness/decision-log.md`; Phase 5 is authorized to report validated results without changing this model. Phases 6–7 remain locked.
 
 ## Approved Phase 4 analysis conventions
 

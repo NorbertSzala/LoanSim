@@ -303,6 +303,16 @@ class ComparisonView(QWidget):
         set_controls.addWidget(self.set_name)
         set_controls.addWidget(self.save_set_button)
         layout.addLayout(set_controls)
+        export_controls = QHBoxLayout()
+        self.export_pdf_button = QPushButton(tr("export_pdf"))
+        self.export_pdf_button.setObjectName("export_comparison_pdf")
+        self.export_pdf_button.setEnabled(False)
+        self.export_xlsx_button = QPushButton(tr("export_xlsx"))
+        self.export_xlsx_button.setObjectName("export_comparison_xlsx")
+        self.export_xlsx_button.setEnabled(False)
+        export_controls.addWidget(self.export_pdf_button)
+        export_controls.addWidget(self.export_xlsx_button)
+        layout.addLayout(export_controls)
         self.visible = QListWidget()
         self.visible.setObjectName("comparison_visibility")
         self.visible.setAccessibleName(tr("comparison_visibility_name"))
@@ -524,6 +534,23 @@ class ComparisonView(QWidget):
             tuple(identifier for identifier in self._row_ids if identifier in checked),
         )
 
+    def export_records(self) -> tuple[SavedScenario, ...]:
+        """Return exactly the comparison members shown in the summary."""
+        if not self._row_ids or any(
+            identifier not in self._records for identifier in self._row_ids
+        ):
+            raise ValueError("comparison has missing saved scenarios")
+        return tuple(self._records[identifier] for identifier in self._row_ids)
+
+    def set_export_enabled(self, enabled: bool) -> None:
+        available = (
+            enabled
+            and bool(self._row_ids)
+            and all(identifier in self._records for identifier in self._row_ids)
+        )
+        self.export_pdf_button.setEnabled(available)
+        self.export_xlsx_button.setEnabled(available)
+
     def set_comparison(
         self,
         records: tuple[SavedScenario, ...],
@@ -700,6 +727,7 @@ class ComparisonView(QWidget):
                     ranking_text += " " + tr("ranking_conditional")
                 self.cost_ranking.setText(ranking_text)
         self._update_set_button()
+        self.set_export_enabled(True)
         self.risk_comparison_button.setEnabled(
             len(self._row_ids) >= 2 and all(key in self._records for key in self._row_ids)
         )
