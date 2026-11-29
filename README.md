@@ -1,10 +1,10 @@
 # LoanSim
 
-LoanSim is an offline desktop project for transparent mortgage simulations, comparisons, risk analysis, and exports. Phase 1 provides an I/O-free approximate monthly mortgage engine. Phase 2 adds a single-scenario PySide6 form, results, a balance chart, and local SQLite history. Phase 3 adds comparison, cost and sensitivity views around saved results. Phase 4 adds risk, stress, break-even, and constrained search views. Phase 5 adds local PDF and XLSX reports. Phase 6 is adding local CSV rate history and assumption-based backtesting.
+LoanSim is an offline desktop project for transparent mortgage simulations, comparisons, risk analysis, and exports. Phase 1 provides an I/O-free approximate monthly mortgage engine. Phase 2 adds a single-scenario PySide6 form, results, a balance chart, and local SQLite history. Phase 3 adds comparison, cost and sensitivity views around saved results. Phase 4 adds risk, stress, break-even, and constrained search views. Phase 5 adds local PDF and XLSX reports. Phase 6 adds local CSV rate history and assumption-based backtesting.
 
 ## Current state
 
-Phases 0–3 met their local criteria and exact-commit hosted Ubuntu, macOS, and Windows CI gates for commits `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)), `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)), and `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)), respectively. Phase 4 met the same gate for `82b3e20` ([run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858)). Phase 5 met the same gate for `36619ae` ([run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439)). Phase 6 is authorized for the approved local-data rules and remains in progress; Phase 7 remains locked. The currently trusted SessionStart hook has a stale phase reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
+Phases 0–3 met their local criteria and exact-commit hosted Ubuntu, macOS, and Windows CI gates for commits `3642027` ([run `41320491886`](https://github.com/NorbertSzala/LoanSim/actions/runs/41320491886)), `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)), and `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)), respectively. Phase 4 met the same gate for `82b3e20` ([run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858)). Phase 5 met the same gate for `36619ae` ([run `46297150439`](https://github.com/NorbertSzala/LoanSim/actions/runs/46297150439)). Phase 6 met its approved local scope and the same gate for `46463b9` ([run `46320475957`](https://github.com/NorbertSzala/LoanSim/actions/runs/46320475957)); Phase 7 remains locked. The currently trusted SessionStart hook has a stale phase reminder; `AGENTS.md` and `harness/status.md` record current authorization. Native-window and Windows live-hook inspection remain unverified.
 
 ## Start here in a new checkout
 
@@ -26,7 +26,7 @@ Repository instructions, plans, decisions, reviewed project skills, and the shar
 - `docs/repository-audit.md` and `docs/codex-migration.md`: baseline inventory and Claude-to-Codex assessment.
 - `harness/status.md`, `harness/decision-log.md`, and `harness/build-log.md`: current permission, owner decisions, and observed work.
 
-The source specification also describes external providers and advanced features. Local CSV handling is in progress in Phase 6; automatic external providers need verified access rights, and Phase 7 remains locked. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
+The source specification also describes external providers and advanced features. Local CSV handling is available in Phase 6; automatic external providers need verified access rights, and Phase 7 remains locked. Installation and verification evidence is recorded in the phase plans and `harness/build-log.md`.
 
 ## Install and verify
 
