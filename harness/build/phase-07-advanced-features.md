@@ -1,6 +1,6 @@
 # Phase 7 — Advanced features and distribution
 
-Status: **Scenario-template subset locally verified; exact-commit hosted gate pending; other candidates locked**. Source: `docs/source-requirements.md` §36.
+Status: **Scenario-template delivery gate passed for `f43fc28` ([run `49108253604`](https://github.com/NorbertSzala/LoanSim/actions/runs/49108253604)); final CI-evidence documentation gate pending; other candidates locked**. Source: `docs/source-requirements.md` §36.
 
 ## Objective, scope, and non-goals
 
