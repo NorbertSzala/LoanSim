@@ -581,7 +581,7 @@ def test_version_four_comparison_set_migrates_to_default_view(tmp_path: Path) ->
     assert restored.axis == "period"
     assert restored.visible_ids == ("second", "first")
     with sqlite3.connect(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
 
 
 def test_custom_labels_survive_edits_duplicate_and_reopen(tmp_path: Path) -> None:
@@ -722,7 +722,7 @@ def test_migrate_v1_preserves_existing_record(tmp_path: Path) -> None:
     assert old.snapshot == snapshot
     assert old.created_at == "2026-01-01T12:00:00+00:00"
     with sqlite3.connect(db) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 8
 
 
 def test_future_schema_is_rejected_without_mutation(tmp_path: Path) -> None:

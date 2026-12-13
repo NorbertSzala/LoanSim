@@ -187,3 +187,27 @@ class ResultsView(QWidget):
         self.export_xlsx_button.setEnabled(False)
         self.risk_button.setEnabled(False)
         self.optimization_button.setEnabled(False)
+
+    def clear_result(self) -> None:
+        """Remove a previous scenario's display before a new draft is calculated."""
+        self.invalidate()
+        for label in (
+            self.total_interest,
+            self.total_financing_charges,
+            self.financing_cost,
+            self.lender_repayments,
+            self.cash_outflow,
+            self.lifetime_outflow,
+            self.duration,
+            self.ltv,
+            self.acquisition_cost,
+            self.interest_savings,
+            self.nominal_cost,
+            self.rate_label,
+            self.engine_info,
+        ):
+            label.setText(tr("empty"))
+        self.notice.setText(tr("template_result_pending"))
+        self.notice.setToolTip("")
+        self.chart.clear_result()
+        self.schedule.setRowCount(0)

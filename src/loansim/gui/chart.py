@@ -95,3 +95,8 @@ class BalanceChart(QWidget):
             raise ValueError("scenario color is invalid")
         self.canvas.color = selected
         self.canvas.update()
+
+    def clear_result(self) -> None:
+        self.canvas.values = ()
+        self.canvas.update()
+        self.table.setRowCount(0)

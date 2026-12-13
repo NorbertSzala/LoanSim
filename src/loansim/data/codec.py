@@ -96,6 +96,29 @@ class ScenarioSnapshot:
             raise ValueError("scenario result does not match its inputs")
 
 
+@dataclass(frozen=True, slots=True)
+class TemplateInputs:
+    """Copied inputs and source context, excluding prior results and derivations."""
+
+    original_inputs: dict[str, object]
+    terms: LoanTerms
+    rate_plan: RatePlan
+    overpayments: OverpaymentPlan
+    charges: tuple[Charge, ...]
+
+    def __post_init__(self) -> None:
+        if (
+            not isinstance(self.original_inputs, dict)
+            or not all(isinstance(key, str) for key in self.original_inputs)
+            or not isinstance(self.terms, LoanTerms)
+            or not isinstance(self.rate_plan, (FixedRate, VariableRate, PeriodicallyFixedRate))
+            or not isinstance(self.overpayments, OverpaymentPlan)
+            or not isinstance(self.charges, tuple)
+            or not all(isinstance(charge, Charge) for charge in self.charges)
+        ):
+            raise ValueError("template inputs are invalid")
+
+
 def _encode(value: object) -> object:
     if isinstance(value, Enum):
         return {"__enum__": type(value).__name__, "value": value.value}
@@ -186,3 +209,28 @@ def decode_snapshot(payload: str) -> ScenarioSnapshot:
         return ScenarioSnapshot(**{key: _decode(item) for key, item in data.items()})
     except (KeyError, TypeError, json.JSONDecodeError) as error:
         raise ValueError("invalid snapshot document") from error
+
+
+def encode_template_inputs(inputs: TemplateInputs) -> str:
+    """Store entered fields and provenance without a prior financial result."""
+    if not isinstance(inputs, TemplateInputs):
+        raise ValueError("template inputs are invalid")
+    document = {
+        "format_version": 1,
+        "inputs": {field.name: _encode(getattr(inputs, field.name)) for field in fields(inputs)},
+    }
+    return json.dumps(document, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def decode_template_inputs(payload: str) -> TemplateInputs:
+    """Reject unknown template formats and unsupported serialized values."""
+    try:
+        document = json.loads(payload)
+        if not isinstance(document, dict) or document.get("format_version") != 1:
+            raise ValueError("unsupported template format version")
+        data = document["inputs"]
+        if not isinstance(data, dict):
+            raise ValueError("template inputs are invalid")
+        return TemplateInputs(**{key: _decode(value) for key, value in data.items()})
+    except (KeyError, TypeError, json.JSONDecodeError) as error:
+        raise ValueError("invalid template document") from error

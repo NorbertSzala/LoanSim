@@ -18,7 +18,14 @@ from loansim.core.models import (
     OverpaymentPlan,
 )
 from loansim.core.rates import FixedRate, RateObservation, VariableRate
-from loansim.data.codec import ScenarioSnapshot, decode_snapshot, encode_snapshot
+from loansim.data.codec import (
+    ScenarioSnapshot,
+    TemplateInputs,
+    decode_snapshot,
+    decode_template_inputs,
+    encode_snapshot,
+    encode_template_inputs,
+)
 
 
 def sample_snapshot() -> ScenarioSnapshot:
@@ -30,6 +37,7 @@ def sample_snapshot() -> ScenarioSnapshot:
         property_price=Decimal("1250.00"),
         down_payment=Decimal("250.00"),
     )
+
     rate = FixedRate(Decimal("0.12"), "manual scenario")
     plan = OverpaymentPlan()
     return ScenarioSnapshot(
@@ -41,6 +49,26 @@ def sample_snapshot() -> ScenarioSnapshot:
         charges=(),
         result=simulate(terms, rate, plan),
     )
+
+
+def test_template_inputs_round_trip_without_a_result() -> None:
+    original: dict[str, object] = {
+        "fields": {"price": "1200.00", "term_months": "2"},
+        "locks": ["price"],
+        "historical_backtest": {"source_verified": False},
+    }
+    snapshot = sample_snapshot()
+    inputs = TemplateInputs(
+        original,
+        snapshot.terms,
+        snapshot.rate_plan,
+        snapshot.overpayments,
+        snapshot.charges,
+    )
+    payload = encode_template_inputs(inputs)
+
+    assert decode_template_inputs(payload) == inputs
+    assert '"result"' not in payload
 
 
 def test_snapshot_round_trip_keeps_exact_money_dates_and_inputs() -> None:

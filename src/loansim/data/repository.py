@@ -6,6 +6,7 @@ import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
@@ -16,12 +17,19 @@ from uuid import uuid4
 
 from loansim.core.amortization import simulate
 from loansim.core.rates import VariableRate
-from loansim.data.codec import ScenarioSnapshot, decode_snapshot, encode_snapshot
+from loansim.data.codec import (
+    ScenarioSnapshot,
+    TemplateInputs,
+    decode_snapshot,
+    decode_template_inputs,
+    encode_snapshot,
+    encode_template_inputs,
+)
 from loansim.providers.csv_provider import load_csv_bytes
 from loansim.providers.models import RateSeries
-from loansim.providers.monthly import select_monthly_path
+from loansim.providers.monthly import MonthlyRatePath, select_monthly_path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 _COLOR = re.compile(r"#[0-9a-fA-F]{6}\Z")
 _COMPARISON_METRICS = frozenset(
     (
@@ -35,6 +43,64 @@ _COMPARISON_METRICS = frozenset(
     )
 )
 _COMPARISON_AXES = frozenset(("period", "date"))
+_TEMPLATE_FORM_INPUT_KEYS = frozenset(
+    (
+        "fields",
+        "locks",
+        "installment_type",
+        "rate_type",
+        "response",
+        "notes",
+        "rate_path",
+        "one_time",
+        "charges",
+        "price",
+        "down_payment",
+    )
+)
+_TEMPLATE_CSV_PROVENANCE_KEYS = (
+    "source_verified",
+    "source_classifications",
+    "mapping_assumption",
+    "as_of_date",
+)
+_TEMPLATE_FORM_FIELD_KEYS = frozenset(
+    (
+        "name",
+        "color",
+        "price",
+        "down_payment",
+        "purchase_loan",
+        "down_fraction",
+        "ltv",
+        "term_months",
+        "start_date",
+        "mandatory_installment",
+        "nominal_annual",
+        "index_annual",
+        "margin",
+        "index_name",
+        "fixed_months",
+        "follow_on_nominal",
+        "as_of_date",
+        "regular_extra",
+        "monthly_cap",
+    )
+)
+_TEMPLATE_LOCK_KEYS = frozenset(
+    (
+        "price",
+        "down_payment",
+        "purchase_loan",
+        "down_fraction",
+        "ltv",
+        "term_months",
+        "mandatory_installment",
+        "nominal_annual",
+        "index_annual",
+        "margin",
+    )
+)
 SaveKind = Literal["metadata_only", "recalculated"]
 
 
@@ -66,6 +132,20 @@ class ComparisonSet:
     metric: str
     axis: str
     visible_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TemplateSummary:
+    id: str
+    name: str
+    created_at: str
+    modified_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class SavedTemplate(TemplateSummary):
+    inputs: TemplateInputs
+    rate_series_sha256: str | None
 
 
 class ScenarioRepository:
@@ -160,6 +240,15 @@ class ScenarioRepository:
             if current == 6:
                 connection.execute("ALTER TABLE scenarios ADD COLUMN rate_series_sha256 TEXT")
                 connection.execute("PRAGMA user_version = 7")
+                current = 7
+            if current == 7:
+                connection.execute(
+                    "CREATE TABLE scenario_templates (id TEXT PRIMARY KEY, name TEXT NOT NULL, "
+                    "created_at TEXT NOT NULL, modified_at TEXT NOT NULL, "
+                    "inputs_json TEXT NOT NULL, inputs_sha256 TEXT NOT NULL, "
+                    "rate_series_sha256 TEXT)"
+                )
+                connection.execute("PRAGMA user_version = 8")
 
     @staticmethod
     def _digest(payload: str) -> str:
@@ -216,7 +305,7 @@ class ScenarioRepository:
         return tuple(self._stored_rate_series(row) for row in rows)
 
     def delete_rate_series(self, content_sha256: str) -> None:
-        """Delete only an explicit version that no saved scenario needs."""
+        """Delete only an explicit version that no saved scenario or template needs."""
         with self._transaction() as connection:
             linked = connection.execute(
                 "SELECT 1 FROM scenarios WHERE rate_series_sha256=? LIMIT 1",
@@ -224,6 +313,12 @@ class ScenarioRepository:
             ).fetchone()
             if linked is not None:
                 raise ValueError("rate-series version is linked to a saved scenario")
+            template_link = connection.execute(
+                "SELECT 1 FROM scenario_templates WHERE rate_series_sha256=? LIMIT 1",
+                (content_sha256,),
+            ).fetchone()
+            if template_link is not None:
+                raise ValueError("rate-series version is linked to a saved template")
             cursor = connection.execute(
                 "DELETE FROM rate_series_versions WHERE content_sha256=?", (content_sha256,)
             )
@@ -231,8 +326,11 @@ class ScenarioRepository:
                 raise KeyError("rate-series version does not exist")
 
     @staticmethod
-    def _historical_series_hash(snapshot: ScenarioSnapshot) -> str | None:
-        original = snapshot.original_inputs
+    def _historical_series_hash(snapshot: ScenarioSnapshot | TemplateInputs) -> str | None:
+        return ScenarioRepository._historical_inputs_hash(snapshot.original_inputs)
+
+    @staticmethod
+    def _historical_inputs_hash(original: dict[str, object]) -> str | None:
         if "historical_series_sha256" not in original:
             return None
         digest = original["historical_series_sha256"]
@@ -247,37 +345,11 @@ class ScenarioRepository:
         *,
         check_result_with_current_engine: bool = True,
     ) -> None:
-        details = snapshot.original_inputs.get("historical_backtest")
-        if not isinstance(details, dict) or not isinstance(snapshot.rate_plan, VariableRate):
-            raise ValueError("historical rate path and provenance are required")
-        as_of_text = details.get("as_of_date")
-        if (
-            not isinstance(as_of_text, str)
-            or re.fullmatch(r"\d{4}-\d{2}-\d{2}", as_of_text) is None
-        ):
-            raise ValueError("historical as-of date is invalid")
-        try:
-            as_of_date = date.fromisoformat(as_of_text)
-            selected = select_monthly_path(
-                series,
-                start_date=snapshot.terms.start_date,
-                term_months=snapshot.terms.term_months,
-                margin=snapshot.rate_plan.margin,
-                as_of_date=as_of_date,
-            )
-        except ValueError as error:
-            raise ValueError("historical rate path cannot be reproduced from CSV") from error
-        if snapshot.rate_plan != selected.rate_plan:
-            raise ValueError("historical rate path does not match its CSV version")
-        if (
-            details.get("source_verified") is not series.source_verified
-            or details.get("source_classifications")
-            != sorted({point.kind.value for point in selected.selected_observations})
-            or details.get("mapping_assumption") != selected.assumption
-        ):
-            raise ValueError("historical source provenance does not match its CSV version")
+        selected = ScenarioRepository._validate_historical_path(snapshot, series)
         if not check_result_with_current_engine:
             return
+        details = snapshot.original_inputs["historical_backtest"]
+        assert isinstance(details, dict)
         expected = simulate(
             snapshot.terms,
             selected.rate_plan,
@@ -294,7 +366,42 @@ class ScenarioRepository:
             raise ValueError("historical period counts do not match the saved result")
 
     @staticmethod
-    def _validate_historical_form_state(snapshot: ScenarioSnapshot) -> None:
+    def _validate_historical_path(
+        inputs: ScenarioSnapshot | TemplateInputs, series: RateSeries
+    ) -> MonthlyRatePath:
+        details = inputs.original_inputs.get("historical_backtest")
+        if not isinstance(details, dict) or not isinstance(inputs.rate_plan, VariableRate):
+            raise ValueError("historical rate path and provenance are required")
+        as_of_text = details.get("as_of_date")
+        if (
+            not isinstance(as_of_text, str)
+            or re.fullmatch(r"\d{4}-\d{2}-\d{2}", as_of_text) is None
+        ):
+            raise ValueError("historical as-of date is invalid")
+        try:
+            as_of_date = date.fromisoformat(as_of_text)
+            selected = select_monthly_path(
+                series,
+                start_date=inputs.terms.start_date,
+                term_months=inputs.terms.term_months,
+                margin=inputs.rate_plan.margin,
+                as_of_date=as_of_date,
+            )
+        except ValueError as error:
+            raise ValueError("historical rate path cannot be reproduced from CSV") from error
+        if inputs.rate_plan != selected.rate_plan:
+            raise ValueError("historical rate path does not match its CSV version")
+        if (
+            details.get("source_verified") is not series.source_verified
+            or details.get("source_classifications")
+            != sorted({point.kind.value for point in selected.selected_observations})
+            or details.get("mapping_assumption") != selected.assumption
+        ):
+            raise ValueError("historical source provenance does not match its CSV version")
+        return selected
+
+    @staticmethod
+    def _validate_historical_form_state(snapshot: ScenarioSnapshot | TemplateInputs) -> None:
         """Prevent an editable form from contradicting its saved historical path."""
         original = snapshot.original_inputs
         if "rate_path" not in original and "fields" not in original:
@@ -580,6 +687,206 @@ class ScenarioRepository:
             )
             for row in rows
         )
+
+    @staticmethod
+    def _template_name(name: str) -> str:
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+            raise ValueError("template name must contain 1-80 characters")
+        return name.strip()
+
+    def create_template(self, scenario_id: str, name: str) -> SavedTemplate:
+        """Copy validated inputs; application always recalculates a new draft."""
+        normalized = self._template_name(name)
+        with closing(self._connect()) as read_connection:
+            source_row = read_connection.execute(
+                "SELECT snapshot_json, snapshot_sha256 FROM scenarios WHERE id=?", (scenario_id,)
+            ).fetchone()
+        if source_row is None:
+            raise KeyError("scenario does not exist")
+        if self._digest(source_row["snapshot_json"]) != source_row["snapshot_sha256"]:
+            raise ValueError("scenario snapshot integrity check failed")
+        source_digest = source_row["snapshot_sha256"]
+        source = self.get(scenario_id)
+        if source is None:
+            raise ValueError("source scenario changed while creating template")
+        if decode_snapshot(source_row["snapshot_json"]) != source.snapshot:
+            raise ValueError("source scenario changed while creating template")
+        linked_hash = self._historical_series_hash(source.snapshot)
+        original_inputs = {
+            key: deepcopy(value)
+            for key, value in source.snapshot.original_inputs.items()
+            if key in _TEMPLATE_FORM_INPUT_KEYS
+        }
+        fields_state = original_inputs.get("fields")
+        if isinstance(fields_state, dict):
+            original_inputs["fields"] = {
+                **{
+                    key: value
+                    for key, value in fields_state.items()
+                    if key in _TEMPLATE_FORM_FIELD_KEYS
+                },
+                "name": source.name,
+                "color": source.color,
+            }
+        locks_state = original_inputs.get("locks")
+        if isinstance(locks_state, list):
+            original_inputs["locks"] = [key for key in locks_state if key in _TEMPLATE_LOCK_KEYS]
+        original_inputs["notes"] = source.notes
+        if linked_hash is not None:
+            details = source.snapshot.original_inputs.get("historical_backtest")
+            if isinstance(details, dict):
+                original_inputs["historical_backtest"] = {
+                    key: deepcopy(details[key])
+                    for key in _TEMPLATE_CSV_PROVENANCE_KEYS
+                    if key in details
+                }
+            original_inputs["historical_series_sha256"] = linked_hash
+        payload = encode_template_inputs(
+            TemplateInputs(
+                original_inputs,
+                source.snapshot.terms,
+                source.snapshot.rate_plan,
+                source.snapshot.overpayments,
+                source.snapshot.charges,
+            )
+        )
+        digest = self._digest(payload)
+        now = datetime.now(UTC).isoformat()
+        identifier = str(uuid4())
+        with self._transaction() as connection:
+            current = connection.execute(
+                "SELECT snapshot_json, snapshot_sha256, name, color, notes, modified_at, "
+                "rate_series_sha256 FROM scenarios WHERE id=?",
+                (scenario_id,),
+            ).fetchone()
+            if current is None:
+                raise ValueError("source scenario changed while creating template")
+            if self._digest(current["snapshot_json"]) != current["snapshot_sha256"]:
+                raise ValueError("scenario snapshot integrity check failed")
+            if (
+                current["name"] != source.name
+                or current["color"] != source.color
+                or current["notes"] != source.notes
+                or current["modified_at"] != source.modified_at
+                or current["snapshot_sha256"] != source_digest
+                or current["rate_series_sha256"] != linked_hash
+                or decode_snapshot(current["snapshot_json"]) != source.snapshot
+            ):
+                raise ValueError("source scenario changed while creating template")
+            if linked_hash is not None:
+                source_row = connection.execute(
+                    "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                    "WHERE content_sha256=?",
+                    (linked_hash,),
+                ).fetchone()
+                if source_row is None:
+                    raise ValueError("historical rate-series version is missing")
+                self._validate_historical_form_state(source.snapshot)
+                self._validate_historical_snapshot(
+                    source.snapshot,
+                    self._stored_rate_series(source_row),
+                    check_result_with_current_engine=False,
+                )
+            connection.execute(
+                "INSERT INTO scenario_templates (id, name, created_at, modified_at, "
+                "inputs_json, inputs_sha256, rate_series_sha256) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    identifier,
+                    normalized,
+                    now,
+                    now,
+                    payload,
+                    digest,
+                    linked_hash,
+                ),
+            )
+        created = self.get_template(identifier)
+        if created is None:
+            raise RuntimeError("created template disappeared")
+        return created
+
+    def get_template(self, template_id: str) -> SavedTemplate | None:
+        with closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM scenario_templates WHERE id=?", (template_id,)
+            ).fetchone()
+            source_row = (
+                connection.execute(
+                    "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                    "WHERE content_sha256=?",
+                    (row["rate_series_sha256"],),
+                ).fetchone()
+                if row is not None and row["rate_series_sha256"] is not None
+                else None
+            )
+        if row is None:
+            return None
+        return self._template_from_row(row, source_row)
+
+    def _template_from_row(self, row: sqlite3.Row, source_row: sqlite3.Row | None) -> SavedTemplate:
+        if self._digest(row["inputs_json"]) != row["inputs_sha256"]:
+            raise ValueError("template input integrity check failed")
+        inputs = decode_template_inputs(row["inputs_json"])
+        if row["rate_series_sha256"] != self._historical_series_hash(inputs):
+            raise ValueError("historical template rate-series link integrity check failed")
+        if row["rate_series_sha256"] is not None:
+            if source_row is None:
+                raise ValueError("historical rate-series version is missing")
+            self._validate_historical_form_state(inputs)
+            self._validate_historical_path(inputs, self._stored_rate_series(source_row))
+        return SavedTemplate(
+            id=row["id"],
+            name=row["name"],
+            created_at=row["created_at"],
+            modified_at=row["modified_at"],
+            inputs=inputs,
+            rate_series_sha256=row["rate_series_sha256"],
+        )
+
+    def list_templates(self) -> tuple[TemplateSummary, ...]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT id, name, created_at, modified_at FROM scenario_templates "
+                "ORDER BY modified_at DESC, id"
+            ).fetchall()
+        return tuple(
+            TemplateSummary(row["id"], row["name"], row["created_at"], row["modified_at"])
+            for row in rows
+        )
+
+    def rename_template(self, template_id: str, name: str) -> SavedTemplate:
+        normalized = self._template_name(name)
+        with self._transaction() as connection:
+            row = connection.execute(
+                "SELECT * FROM scenario_templates WHERE id=?", (template_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError("template does not exist")
+            source_row = (
+                connection.execute(
+                    "SELECT content_sha256, imported_at, raw_csv FROM rate_series_versions "
+                    "WHERE content_sha256=?",
+                    (row["rate_series_sha256"],),
+                ).fetchone()
+                if row["rate_series_sha256"] is not None
+                else None
+            )
+            previous = self._template_from_row(row, source_row)
+            now = datetime.now(UTC).isoformat()
+            cursor = connection.execute(
+                "UPDATE scenario_templates SET name=?, modified_at=? WHERE id=?",
+                (normalized, now, template_id),
+            )
+            if cursor.rowcount != 1:
+                raise KeyError("template does not exist")
+        return replace(previous, name=normalized, modified_at=now)
+
+    def delete_template(self, template_id: str) -> None:
+        with self._transaction() as connection:
+            cursor = connection.execute("DELETE FROM scenario_templates WHERE id=?", (template_id,))
+            if cursor.rowcount != 1:
+                raise KeyError("template does not exist")
 
     def duplicate(self, scenario_id: str, new_name: str) -> SavedScenario:
         existing = self.get(scenario_id)

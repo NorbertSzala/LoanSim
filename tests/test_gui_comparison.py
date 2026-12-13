@@ -92,8 +92,10 @@ def _deferred_window(
 
     monkeypatch.setattr(LoanSimWindow, "_run", defer)
     window = create_window(db_path=db)
-    assert len(queued) == 2
-    # The independent CSV-version load is not part of history response ordering.
+    assert len(queued) == 3
+    # Independent template and CSV-version loads are not part of history ordering.
+    template_load, template_ready = queued.pop(1)
+    template_ready(template_load())
     rate_load, rate_ready = queued.pop(1)
     rate_ready(rate_load())
     return window, queued

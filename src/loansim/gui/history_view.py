@@ -27,6 +27,7 @@ class HistoryView(QWidget):
     open_set_requested = Signal(str)
     delete_set_requested = Signal(str)
     sensitivity_requested = Signal(str)
+    create_template_requested = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
@@ -51,11 +52,13 @@ class HistoryView(QWidget):
         self.compare_button = QPushButton(tr("compare"))
         self.compare_button.setEnabled(False)
         self.sensitivity_button = QPushButton(tr("sensitivity_open"))
+        self.create_template_button = QPushButton(tr("template_create"))
         buttons.addWidget(self.open_button)
         buttons.addWidget(self.duplicate_button)
         buttons.addWidget(self.delete_button)
         buttons.addWidget(self.compare_button)
         buttons.addWidget(self.sensitivity_button)
+        buttons.addWidget(self.create_template_button)
         layout.addLayout(buttons)
         groups = QHBoxLayout()
         self.group_name = QLineEdit()
@@ -85,6 +88,9 @@ class HistoryView(QWidget):
         self.delete_button.clicked.connect(lambda: self._request(self.delete_requested))
         self.compare_button.clicked.connect(self._compare)
         self.sensitivity_button.clicked.connect(lambda: self._request(self.sensitivity_requested))
+        self.create_template_button.clicked.connect(
+            lambda: self._request(self.create_template_requested)
+        )
         self.set_group_button.clicked.connect(self._set_group)
         self.set_labels_button.clicked.connect(self._set_labels)
         self.group_filter.currentIndexChanged.connect(self._render)

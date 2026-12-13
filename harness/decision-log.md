@@ -223,3 +223,21 @@ The owner authorized the necessary remaining Phase 6 repairs, a delivery commit,
 | Date | Decision | Alternatives and consequence | Owner approval | Affected area |
 | --- | --- | --- | --- | --- |
 | 2026-11-29 | Make necessary remaining Phase 6 corrections, commit the reviewed local scope, and push it for hosted verification. | A local-only worktree has no delivered SHA for the required hosted gate; publication without fresh review and checks could ship a provenance defect. | “zrob commit, push i nanies pozostale niezbedne zmiany”. | Phase 6 local files, fresh verification, reviewed staging, delivery commit, push, and exact-commit CI inspection. |
+
+## Phase 7 scenario-template authorization on 2026-12-06
+
+The owner first requested the next phase and then selected the scenario-template subset. This authorizes local implementation of that subset only. No staging, commit, push, other advanced feature, or phase closure is authorized.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-06 | Start Phase 7 with scenario templates only. | Other candidate features require separate product and financial decisions. | “zacznij od zakresu szablony scenariuszy”. | Phase 7 template planning, implementation, tests, and documentation. |
+| 2026-12-06 | Let users create templates from their saved scenarios. | Built-in illustrative presets would require approved example assumptions and could appear to be a loan recommendation; doing both would expand this subset. | “Własne z zapisanych scenariuszy (zalecane)”. | Template source and local persistence. |
+| 2026-12-06 | Apply a template as a new editable draft and require an explicit calculation before a new result appears. | Immediately saving a copied result would duplicate the existing history-copy workflow and could display a stale result as current. | “Nowy edytowalny szkic, potem Oblicz (zalecane)”. | Template application, unsaved-input protection, result invalidation, and GUI tests. |
+| 2026-12-06 | Preserve the exact CSV-version link in templates made from historical scenarios and block deletion of that version while any such template exists. | Excluding CSV scenarios would narrow the feature; detaching their rates as hypothetical would lose source provenance. | “Zachowaj powiązanie CSV i chroń wersję (zalecane)”. | Template storage, historical draft calculation, rate-version deletion guard, and regression tests. |
+| 2026-12-06 | Store only copied financial/form inputs and necessary CSV provenance in a template, excluding the previous result, schedule, and derived display state. | Copying the full saved snapshot would simplify reuse of existing validation but retain the old result and more personal data after the source scenario is deleted. | “Tylko wejścia i proweniencja CSV (zalecane)”. | Template codec, SQLite schema 8 payload, historical validation, and GUI draft application. |
+
+## Phase 7 template delivery authorization on 2026-12-13
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-13 | Review and verify only the approved scenario-template subset, stage only the owner's exact 24-file list if every file is in scope and expected, then commit as `Phase 7 scenario templates`. Push requires a separate instruction after the commit SHA is reported. | A different file list requires a corrected proposal before staging; a local commit alone cannot satisfy the exact-commit hosted gate. | Explicit delivery request in this task. | Final template review, specified staging manifest, fresh checks, and delivery commit. |

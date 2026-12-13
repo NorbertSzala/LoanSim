@@ -9,6 +9,7 @@ PL = {
     "tab_simulation": "Symulacja",
     "tab_results": "Wyniki",
     "tab_history": "Historia",
+    "tab_templates": "Szablony",
     "tab_historical": "Dane historyczne",
     "historical_intro": (
         "Symulacja według założeń użytkownika. Lokalny CSV nie jest weryfikowanym "
@@ -38,6 +39,7 @@ PL = {
     "historical_missing": "Brak stopy opublikowanej przed początkiem miesiąca: {detail}",
     "historical_stale": "Wybrana publikacja jest starsza niż 31 dni: {detail}",
     "historical_linked": "Nie można usunąć: wersja jest powiązana z zapisanym scenariuszem.",
+    "historical_template_linked": "Nie można usunąć: wersja jest powiązana z szablonem.",
     "historical_deleted": "Usunięto wybraną wersję szeregu.",
     "historical_detached": (
         "Zmieniona stopa tworzy ścieżkę hipotetyczną; powiązanie wyniku z CSV usunięto."
@@ -126,6 +128,35 @@ PL = {
     "follow_on_source": "scenariusz użytkownika",
     "open": "Otwórz",
     "duplicate": "Utwórz kopię",
+    "template_create": "Utwórz szablon",
+    "template_apply": "Otwórz jako nową symulację",
+    "template_rename": "Zmień nazwę",
+    "template_delete": "Usuń szablon",
+    "template_intro": (
+        "Szablony powstają z zapisanych scenariuszy w Historii. "
+        "Otwórz szablon, edytuj dane i naciśnij Oblicz."
+    ),
+    "template_tooltip": "Utworzono: {created}",
+    "template_name_title": "Nazwa szablonu",
+    "template_name_prompt": "Podaj nazwę szablonu:",
+    "template_name_invalid": "Nazwa szablonu musi mieć 1–80 znaków.",
+    "template_created": "Szablon utworzony",
+    "template_applied": "Szablon otwarty jako nowa symulacja. Oblicz wynik po sprawdzeniu danych.",
+    "template_result_pending": "Nowa symulacja z szablonu: sprawdź dane i naciśnij Oblicz.",
+    "template_missing": "Nie znaleziono szablonu",
+    "template_list_failed": "Nie można odczytać listy szablonów.",
+    "template_create_failed": "Nie można utworzyć szablonu: {detail}",
+    "template_open_failed": "Nie można otworzyć szablonu: {detail}",
+    "template_rename_failed": "Nie można zmienić nazwy szablonu: {detail}",
+    "template_delete_failed": "Nie można usunąć szablonu: {detail}",
+    "template_error_integrity": "Kontrola integralności zapisanych danych nie powiodła się.",
+    "template_error_changed": "Scenariusz źródłowy zmienił się podczas tworzenia szablonu.",
+    "template_error_missing": "Nie znaleziono wymaganego scenariusza, szablonu lub źródła CSV.",
+    "template_error_historical": "Nie można potwierdzić historycznych danych i źródła CSV.",
+    "template_error_generic": "Sprawdź zapisane dane i spróbuj ponownie.",
+    "template_delete_title": "Usunięcie szablonu",
+    "template_delete_question": "Czy na pewno usunąć wybrany szablon?",
+    "template_deleted": "Szablon usunięty",
     "delete": "Usuń",
     "compare": "Porównaj wybrane",
     "export_pdf": "Eksportuj PDF",
@@ -610,6 +641,21 @@ def localize_core_error(message: str) -> tuple[str, str | None]:
             name = _FORMULA_NAMES.get(field, field)
             return tr(key, name=name), field
     return message, None
+
+
+def localize_template_error(message: str) -> str:
+    """Keep storage and worker exception text out of template controls."""
+    if "integrity" in message:
+        return tr("template_error_integrity")
+    if message == "source scenario changed while creating template":
+        return tr("template_error_changed")
+    if "does not exist" in message or "is missing" in message:
+        return tr("template_error_missing")
+    if message.startswith("historical") or message.startswith("stored rate-series"):
+        return tr("template_error_historical")
+    if message == tr("invalid_saved_state"):
+        return message
+    return tr("template_error_generic")
 
 
 def explain_derived(text: str | None) -> str:
