@@ -1,6 +1,6 @@
 # Desktop interface specification
 
-Source: `source-requirements.md` §§8–11, 15.1, 15.4–15.5, 31–32, and 36. Phase 2 was authorized on 2026-11-01 with the owner's `1A, 2A, 3A` choices; Phase 3 was authorized on 2026-11-08 with six comparison and visualization choices in `harness/decision-log.md`. The Phase 7 scenario-template subset was authorized on 2026-12-06; other Phase 7 candidates remain locked.
+Source: `source-requirements.md` §§8–11, 15.1, 15.4–15.5, 31–32, and 36. Phase 2 was authorized on 2026-11-01 with the owner's `1A, 2A, 3A` choices; Phase 3 was authorized on 2026-11-08 with six comparison and visualization choices in `harness/decision-log.md`. The Phase 7 scenario-template subset was authorized on 2026-12-06 and two time-value analyses on 2026-12-13; six other §36 candidates were explicitly deferred.
 
 ## Phase 2 workflow
 
@@ -25,3 +25,7 @@ The sensitivity tab starts from a selected saved scenario. Users enter semicolon
 ## Phase 7 scenario templates
 
 The History tab creates a named template from a selected saved scenario. The Templates tab uses that template name as a list label and offers open-as-draft, rename, and confirmed deletion controls. An applied template restores the source scenario's current saved name, color, notes, entered form inputs, locks, rate-path rows, and charges. It clears the current result, schedule, chart, and saved-scenario identity. It prompts before replacing unsaved form data; form validation does not run a full simulation or create a preview result, and a fresh result requires an explicit Calculate action. A source scenario may be deleted without removing its template. A historical template keeps the exact CSV-version link and necessary provenance but excludes prior result counts and derived display state; the version cannot be deleted until linked scenarios and templates are removed. A user edit to imported rate rows follows the existing hypothetical-detachment rule. Template list and persistence operations run outside the UI thread and show localized errors. Offscreen tests cover draft/result separation, CSV binding, stale responses, worker failures, and the original form's preservation after a refused replacement.
+
+## Phase 7 time-value analyses
+
+In History, select one saved scenario and open the Time value tab. It shows the saved scenario and engine version without changing the current Simulation form or replacing unsaved input. Enter separate annual effective inflation and discount rates as fractions (`0.02` means 2%); both accept -99% through +100% inclusive. The tab explains deflation, negative discount rates, signed net values, and the absence of forecasts or recommendations. Run explicitly to show nominal financing cost, inflation-adjusted cost, present-value cost, and a numeric period-zero/monthly cash-flow table. Input changes clear the result and disable its exports; a late worker result cannot restore it. PDF and XLSX buttons export the bound saved scenario with an optional analysis section after checking that the scenario still matches. Rates and outcomes are not stored in history. See `time-value-analysis.md` for the financial convention.

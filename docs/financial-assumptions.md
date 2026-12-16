@@ -1,6 +1,6 @@
 # Financial assumptions register
 
-Source: `source-requirements.md` §§8–10 and 23, followed by the owner's explicit Phase 1 modeling decisions and implementation authorization on 2026-10-25. These decisions specify an approximate, general mortgage simulator, not a bank-exact contract model. Phases 2 and 3 present or re-run the unchanged Phase 1 engine under disclosed assumptions. Phase 4 added analyses under the choices in `harness/decision-log.md`; Phase 5 is authorized to report validated results without changing this model. Phases 6–7 remain locked.
+Source: `source-requirements.md` §§8–10 and 23, followed by the owner's explicit Phase 1 modeling decisions and implementation authorization on 2026-10-25. These decisions specify an approximate, general mortgage simulator, not a bank-exact contract model. Phases 2 and 3 present or re-run the unchanged Phase 1 engine under disclosed assumptions. Phase 4 added analyses under the choices in `harness/decision-log.md`; Phase 5 reports validated results without changing this model. Phase 6 added local historical data and backtesting. Phase 7's approved time-value projections consume stored results without changing the engine.
 
 ## Approved Phase 4 analysis conventions
 
@@ -44,3 +44,7 @@ For comparable saved scenarios, the default cost ranking minimizes the modeled f
 On 2026-10-25 the owner selected variant A: Phase 1 finances only one-time origination charges. Recurring charges such as monthly insurance are own-funds expenses, included in the actual monthly budget burden without increasing loan principal. A recurring charge marked as financed is invalid rather than silently changed. The rejected alternative would have capitalized all future charges at origination and increased interest immediately. See the explicit approval in `harness/decision-log.md`.
 
 The exact formulas, settlement timing, independent references, and refusal conditions are specified in `mathematical-model.md`. FIN-007 and FIN-008 acceptance cases are in `requirements-traceability.md`.
+
+Phase 7's separately approved inflation-adjusted-cost and present-value
+analysis conventions are specified in `time-value-analysis.md`. They consume
+validated stored monthly results and do not alter the Phase 1 engine.

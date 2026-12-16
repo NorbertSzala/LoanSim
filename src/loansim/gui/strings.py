@@ -49,6 +49,7 @@ PL = {
     "historical_csv_filter": "Pliki CSV (*.csv)",
     "tab_comparison": "Porównanie",
     "tab_sensitivity": "Wrażliwość",
+    "tab_time_value": "Wartość pieniądza",
     "tab_risk": "Ryzyko i stres",
     "tab_optimization": "Optymalizacja",
     "tab_break_even": "Próg opłacalności",
@@ -175,6 +176,31 @@ PL = {
     "group_placeholder": "Nazwa grupy (puste usuwa przypisanie)",
     "group_assign": "Przypisz grupę",
     "sensitivity_open": "Mapa wrażliwości",
+    "time_value_open": "Wartość bieżąca",
+    "time_value_choose_scenario": "Wybierz zapisany scenariusz w Historii.",
+    "time_value_loading": "Wczytywanie zapisanego scenariusza do analizy.",
+    "time_value_scenario": "Scenariusz: {name}; silnik zapisu: {version}.",
+    "time_value_notice": (
+        "Wpisz niezależne, stałe stopy roczne efektywne jako ułamki (0.20 = 20%). "
+        "Dopuszczalny zakres: od -0.99 do 1.00. Ujemna inflacja oznacza deflację, "
+        "a ujemne dyskonto zwiększa wartość przyszłych wypływów. Wyniki to "
+        "wartości netto przepływów kredytu w PLN okresu 0, bez kosztów nabycia; "
+        "nie są prognozą ani rekomendacją. Znak ≈ oznacza skrócony zapis bardzo dużej kwoty."
+    ),
+    "time_value_inflation_label": "Inflacja roczna efektywna (ułamek)",
+    "time_value_discount_label": "Dyskonto roczne efektywne (ułamek)",
+    "time_value_run": "Oblicz wartości netto",
+    "time_value_invalid_rates": (
+        "Podaj obie stopy jako liczby od -0.99 do 1.00 (od -99% do +100%)."
+    ),
+    "time_value_analysis_failed": "Nie można obliczyć analizy z zapisanego wyniku.",
+    "time_value_nominal_result": "Nominalny koszt finansowania przy 0%: {amount} PLN",
+    "time_value_inflation_result": "Koszt po założonej inflacji: {amount} PLN",
+    "time_value_present_result": "Wartość bieżąca netto: {amount} PLN",
+    "time_value_table_name": "Miesięczne przepływy kredytu i ich wartości bieżące",
+    "time_value_headers": (
+        "Miesiąc|Przepływ kredytu (PLN)|Po inflacji (PLN okresu 0)|Po dyskoncie (PLN okresu 0)"
+    ),
     "risk_open": "Ryzyko i stres",
     "optimization_open": "Szukaj wariantów",
     "break_even_open": "Porównaj koszt przy zmianie stóp",

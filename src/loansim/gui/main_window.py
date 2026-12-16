@@ -36,6 +36,7 @@ from loansim.analysis.risk_comparison import RiskComparison, compare_risk
 from loansim.analysis.risk_sensitivity import RiskSensitivityGrid, evaluate_risk_sensitivity
 from loansim.analysis.sensitivity import SensitivityGrid, evaluate_sensitivity
 from loansim.analysis.stress import StressAdjustments, StressOutcome, evaluate_stress
+from loansim.analysis.time_value import TimeValueResult, analyze_time_value
 from loansim.core.amortization import simulate
 from loansim.core.models import Charge, LoanTerms, OverpaymentPlan
 from loansim.core.rates import FixedRate, RatePlan, VariableRate
@@ -61,6 +62,7 @@ from loansim.gui.scenario_form import ScenarioForm
 from loansim.gui.sensitivity_view import SensitivityView
 from loansim.gui.strings import localize_core_error, localize_template_error, tr
 from loansim.gui.template_view import TemplateView
+from loansim.gui.time_value_view import TimeValueView
 from loansim.gui.worker import Task
 from loansim.providers.models import RateSeries
 from loansim.providers.monthly import MonthlyRatePath, select_monthly_path
@@ -74,6 +76,7 @@ from loansim.reporting.sections import (
     risk_sensitivity_section,
     sensitivity_section,
     stress_section,
+    time_value_section,
 )
 from loansim.reporting.xlsx import render_xlsx
 
@@ -110,6 +113,8 @@ class LoanSimWindow(QMainWindow):
         self._sensitivity_sequence = 0
         self._sensitivity_input_revision = 0
         self._sensitivity_record: SavedScenario | None = None
+        self._time_value_sequence = 0
+        self._time_value_record: SavedScenario | None = None
         self._risk_sequence = 0
         self._risk_input_revision = 0
         self._risk_sensitivity_sequence = 0
@@ -126,6 +131,7 @@ class LoanSimWindow(QMainWindow):
         self._risk_grid_section: ReportSection | None = None
         self._optimization_section: ReportSection | None = None
         self._sensitivity_section: ReportSection | None = None
+        self._time_value_section: ReportSection | None = None
         self._risk_comparison_section: ReportSection | None = None
         self._break_even_section: ReportSection | None = None
         self._loading = False
@@ -162,6 +168,8 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.comparison_view, tr("tab_comparison"))
         self.sensitivity_view = SensitivityView()
         self.tabs.addTab(self.sensitivity_view, tr("tab_sensitivity"))
+        self.time_value_view = TimeValueView()
+        self.tabs.addTab(self.time_value_view, tr("tab_time_value"))
         self.risk_stress_view = RiskStressView()
         self.tabs.addTab(self.risk_stress_view, tr("tab_risk"))
         self.optimization_view = OptimizationView()
@@ -195,6 +203,7 @@ class LoanSimWindow(QMainWindow):
         self.comparison_view.risk_requested.connect(self._run_risk_comparison)
         self.comparison_view.risk_inputs_changed.connect(self._risk_comparison_inputs_changed)
         self.history.sensitivity_requested.connect(self._show_sensitivity)
+        self.history.time_value_requested.connect(self._show_time_value)
         self.history.create_template_requested.connect(self._create_template)
         self.template_view.apply_requested.connect(self._apply_template)
         self.template_view.rename_requested.connect(self._rename_template)
@@ -205,6 +214,14 @@ class LoanSimWindow(QMainWindow):
         self.historical_view.changed.connect(self._historical_changed)
         self.sensitivity_view.run_requested.connect(self._run_sensitivity)
         self.sensitivity_view.inputs_changed.connect(self._sensitivity_inputs_changed)
+        self.time_value_view.run_requested.connect(self._run_time_value)
+        self.time_value_view.inputs_changed.connect(self._time_value_inputs_changed)
+        self.time_value_view.export_pdf_button.clicked.connect(
+            lambda: self._export_time_value("pdf")
+        )
+        self.time_value_view.export_xlsx_button.clicked.connect(
+            lambda: self._export_time_value("xlsx")
+        )
         self.risk_stress_view.run_requested.connect(self._run_risk)
         self.risk_stress_view.inputs_changed.connect(self._risk_inputs_changed)
         self.risk_stress_view.sensitivity_requested.connect(self._run_risk_sensitivity)
@@ -773,6 +790,7 @@ class LoanSimWindow(QMainWindow):
             not busy and self.current_snapshot is not None
         )
         self.comparison_view.set_export_enabled(not busy)
+        self.time_value_view.set_export_enabled(not busy)
 
     def _export_report(
         self,
@@ -908,6 +926,24 @@ class LoanSimWindow(QMainWindow):
         )
         self._export_report(output_format, cases, sections)
 
+    def _export_time_value(self, output_format: Literal["pdf", "xlsx"]) -> None:
+        record = self._time_value_record
+        section = self._time_value_section
+        if record is None or section is None:
+            return
+
+        def cases() -> tuple[ReportCase, ...]:
+            current = self._repository().get(record.id)
+            if (
+                current is None
+                or current.modified_at != record.modified_at
+                or current.snapshot != record.snapshot
+            ):
+                raise ValueError(tr("export_stale_scenario"))
+            return (ReportCase.from_saved(current),)
+
+        self._export_report(output_format, cases, (section,))
+
     def _refresh_history(self) -> None:
         refresh_pair = self._break_even_pair
         refresh_grid = None
@@ -963,6 +999,18 @@ class LoanSimWindow(QMainWindow):
                     self._sensitivity_record = None
                     self.sensitivity_view.mark_unavailable(tr("sensitivity_reloading"))
                     self._show_sensitivity(current.id)
+            time_value_selected = self._time_value_record
+            if time_value_selected is not None:
+                current = next(
+                    (item for item in scenarios if item.id == time_value_selected.id), None
+                )
+                if current is None:
+                    self._time_value_sequence += 1
+                    self._time_value_record = None
+                    self._time_value_section = None
+                    self.time_value_view.mark_unavailable(tr("scenario_missing"))
+                elif current.modified_at != time_value_selected.modified_at:
+                    self._show_time_value(current.id)
             if (
                 self._active_comparison_ids
                 and self._loaded_comparison_ids == self._active_comparison_ids
@@ -1163,6 +1211,64 @@ class LoanSimWindow(QMainWindow):
         self._sensitivity_input_revision += 1
         if self._sensitivity_record is not None:
             self.sensitivity_view.run_button.setEnabled(True)
+
+    def _show_time_value(self, scenario_id: str) -> None:
+        self._time_value_sequence += 1
+        sequence = self._time_value_sequence
+        self._time_value_record = None
+        self._time_value_section = None
+        self.time_value_view.mark_unavailable(tr("time_value_loading"))
+
+        def ready(record: SavedScenario | None) -> None:
+            if sequence != self._time_value_sequence:
+                return
+            if record is None:
+                self.time_value_view.mark_unavailable(tr("scenario_missing"))
+                return
+            self._time_value_record = record
+            self.time_value_view.set_scenario(record)
+            self.tabs.setCurrentWidget(self.time_value_view)
+
+        def failed(message: str) -> None:
+            if sequence == self._time_value_sequence:
+                self.time_value_view.mark_unavailable(tr("time_value_analysis_failed"))
+                self.statusBar().showMessage(message)
+
+        self._run(lambda: self._repository().get(scenario_id), ready, failed)
+
+    def _run_time_value(self, inflation: Decimal, discount: Decimal) -> None:
+        record = self._time_value_record
+        if record is None:
+            return
+        self._time_value_sequence += 1
+        sequence = self._time_value_sequence
+        self._time_value_section = None
+        self.time_value_view.run_button.setEnabled(False)
+
+        def ready(outcome: TimeValueResult) -> None:
+            if sequence == self._time_value_sequence and self._time_value_record is record:
+                self.time_value_view.set_result(outcome)
+                self._time_value_section = time_value_section(record, outcome)
+                self.time_value_view.run_button.setEnabled(True)
+
+        def failed(message: str) -> None:
+            if sequence == self._time_value_sequence and self._time_value_record is record:
+                self.time_value_view.show_error(message)
+                self.time_value_view.run_button.setEnabled(True)
+
+        self._run(
+            lambda: analyze_time_value(
+                record.snapshot, inflation_annual=inflation, discount_annual=discount
+            ),
+            ready,
+            failed,
+        )
+
+    def _time_value_inputs_changed(self) -> None:
+        self._time_value_sequence += 1
+        self._time_value_section = None
+        if self._time_value_record is not None:
+            self.time_value_view.run_button.setEnabled(True)
 
     def _show_risk(self) -> None:
         snapshot = self.current_snapshot

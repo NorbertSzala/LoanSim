@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import asdict, is_dataclass
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from loansim.analysis.break_even import BreakEvenGrid
 from loansim.analysis.optimization import SearchConstraints, SearchResult, SearchSpace
@@ -10,6 +11,7 @@ from loansim.analysis.risk_comparison import RiskComparison
 from loansim.analysis.risk_sensitivity import RiskSensitivityGrid
 from loansim.analysis.sensitivity import SensitivityGrid
 from loansim.analysis.stress import StressAdjustments, StressOutcome
+from loansim.analysis.time_value import TimeValueResult
 from loansim.data.codec import ScenarioSnapshot
 from loansim.data.repository import SavedScenario
 from loansim.reporting.document import ReportBinding, ReportSection
@@ -24,6 +26,85 @@ def _indicator_text(indicator: RiskIndicator) -> str:
     if indicator.value is None:
         return f"N/D: {indicator.reason or 'brak danych'}"
     return f"{indicator.value} (miesiąc {indicator.period})"
+
+
+def _time_value_percent(rate: Decimal) -> str:
+    whole, _, fraction = format(rate * 100, "f").partition(".")
+    return f"{whole}.{fraction.rstrip('0').ljust(2, '0')}%"
+
+
+def _time_value_cent(value: Decimal) -> Decimal:
+    with localcontext() as context:
+        context.prec = max(50, len(value.as_tuple().digits) + 2, value.adjusted() + 3)
+        context.rounding = ROUND_HALF_UP
+        return value.quantize(Decimal("0.01"))
+
+
+def _time_value_display(value: Decimal) -> Decimal | str:
+    if abs(value) >= Decimal("1e15"):
+        return f"≈{value:.11E}"
+    return _time_value_cent(value)
+
+
+def _time_value_money(value: Decimal) -> str:
+    presented = _time_value_display(value)
+    return f"{presented:.2f} PLN" if isinstance(presented, Decimal) else f"{presented} PLN"
+
+
+def time_value_section(saved: SavedScenario, outcome: TimeValueResult) -> ReportSection:
+    """Present an already computed net time-value analysis bound to its source."""
+    if outcome.source_snapshot != saved.snapshot:
+        raise ValueError("time-value analysis and saved scenario differ")
+    if outcome.nominal_financing_cost != saved.snapshot.result.financing_cost:
+        raise ValueError("time-value analysis and saved financing cost differ")
+    initial = outcome.upfront_credit_outflow - outcome.net_loan_proceeds
+    return ReportSection(
+        "Wartość bieżąca i koszt po inflacji",
+        (
+            "Stałe stopy roczne efektywne wpisane przez użytkownika: inflacja "
+            + _time_value_percent(outcome.inflation_annual)
+            + "; dyskonto "
+            + _time_value_percent(outcome.discount_annual)
+            + ". Nie są prognozą ani obserwacją.",
+            "Wartość netto przepływów kredytu w PLN okresu 0; bez wkładu własnego "
+            "i kosztów nabycia. Okresy modelowe są równe miesiącowi, bez naliczania według dni.",
+            "Wynik może być ujemny wskutek przyjętej wartości czasu; nie oznacza wypłaty od banku. "
+            "Kwoty w wierszach zaokrąglono do groszy; suma prezentowanych wierszy może różnić "
+            "się o grosz od sumy liczonej przed zaokrągleniem. Dla bardzo dużych kwot znak ≈ "
+            "oznacza skrócony zapis naukowy; obliczenia zachowują pełną precyzję.",
+            "Nominalny koszt finansowania przy stopie 0%: "
+            + _time_value_money(outcome.nominal_financing_cost)
+            + "; koszt po inflacji: "
+            + _time_value_money(outcome.inflation_adjusted_cost)
+            + "; wartość bieżąca: "
+            + _time_value_money(outcome.present_value_cost)
+            + ".",
+        ),
+        (
+            "Miesiąc",
+            "Przepływ kredytu (PLN)",
+            "Po inflacji (PLN okresu 0)",
+            "Po dyskoncie (PLN okresu 0)",
+        ),
+        (
+            (
+                0,
+                _time_value_display(initial),
+                _time_value_display(initial),
+                _time_value_display(initial),
+            ),
+        )
+        + tuple(
+            (
+                row.period,
+                _time_value_display(row.credit_cash_outflow),
+                _time_value_display(row.inflation_adjusted_outflow),
+                _time_value_display(row.discounted_outflow),
+            )
+            for row in outcome.rows
+        ),
+        (ReportBinding(saved.snapshot, saved.id),),
+    )
 
 
 def stress_section(
