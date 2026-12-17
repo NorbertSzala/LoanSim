@@ -1,6 +1,6 @@
 # Phase 3 — Comparison and visualization
 
-Status: **AUTHORIZED; LOCAL VERIFICATION PASSED; HOSTED CI GATE PENDING**. The owner requested Phase 3 and approved six material choices on 2026-11-08, then approved full named-set view restoration on 2026-11-11. Source: `docs/source-requirements.md` §§11, 15.1, 15.4–15.5, 32; `docs/analysis-requirements.md`; `harness/decision-log.md`.
+Status: **COMPLETE FOR THE APPROVED SCOPE; EXACT-COMMIT THREE-SYSTEM HOSTED CI GATE MET** for delivery commit `3a8b3efeffd58493d3fa2dfd0b5b4267404c4674` in [run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587). The owner requested Phase 3 and approved six material choices on 2026-11-08, then approved full named-set view restoration on 2026-11-11. Source: `docs/source-requirements.md` §§11, 15.1, 15.4–15.5, 32; `docs/analysis-requirements.md`; `harness/decision-log.md`.
 
 ## Objective, scope, and non-goals
 
@@ -8,7 +8,7 @@ Compare named scenarios, payment and balance paths, interest, charges, duration,
 
 ## Dependencies and milestones
 
-Depends on reproducible Phase 1 results and Phase 2 scenario persistence. Implemented milestones: (1) comparison projection and baseline comparability rules; (2) synchronized result tables, colored and patterned Qt plots, and named comparison sets; (3) financing-cost waterfall and fixed-rate/regular-extra sensitivity grid; (4) offscreen regression, reconciliation, migration, edit-refresh, and missing-data tests. Local verification passed; the hosted gate remains pending.
+Depends on reproducible Phase 1 results and Phase 2 scenario persistence. Implemented milestones: (1) comparison projection and baseline comparability rules; (2) synchronized result tables, colored and patterned Qt plots, and named comparison sets; (3) financing-cost waterfall and fixed-rate/regular-extra sensitivity grid; (4) offscreen regression, reconciliation, migration, edit-refresh, and missing-data tests. Local verification and the exact-delivery-commit hosted gate passed.
 
 ## Expected files and tests
 

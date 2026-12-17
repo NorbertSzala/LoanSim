@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -20,10 +21,11 @@ from loansim.gui.chart import BalanceChart
 from loansim.gui.strings import tr, tr_list
 
 
-class ResultsView(QWidget):
+class ResultsView(QScrollArea):
     def __init__(self) -> None:
         super().__init__()
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         self.notice = QLabel(tr("estimate_notice"))
         self.notice.setWordWrap(True)
         layout.addWidget(self.notice)
@@ -100,6 +102,8 @@ class ResultsView(QWidget):
         )
         self.schedule.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         layout.addWidget(self.schedule)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
 
     def set_result(
         self,

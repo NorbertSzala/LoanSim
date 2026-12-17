@@ -16,7 +16,7 @@ The local `src/loansim/providers/` contract and `providers/AGENTS.md` distinguis
 
 ## Acceptance, risks, and owner questions
 
-Acceptance requires traceable observations and repeatable backtests without invented values. Risks: licensing breaches, mislabeled proxies, silent gaps. Approved rules: one documented UTF-8 CSV template with ISO dates and percent units, no automatic source retrieval without verified rights/access, latest pre-period publication for a disclosed monthly reset, rejection of values older than 31 days with no automatic proxies, immutable hash-identified versions retained until explicit deletion, and backtest wording as a user-assumption simulation. Future provider access rights remain open. A newly delivered Phase 6 commit also requires the exact-commit hosted Ubuntu, macOS, and Windows gate before closure.
+Acceptance requires traceable observations and repeatable backtests without invented values. Risks: licensing breaches, mislabeled proxies, silent gaps. Approved rules: one documented UTF-8 CSV template with ISO dates and percent units, no automatic source retrieval without verified rights/access, latest pre-period publication for a disclosed monthly reset, rejection of values older than 31 days with no automatic proxies, immutable hash-identified versions retained until explicit deletion, and backtest wording as a user-assumption simulation. Future provider access rights remain open. Phase 6 delivery commit `46463b9429a20408d783c3bdc85e40bce665e5e2` passed the exact-commit Ubuntu, macOS, and Windows gate in [run `46320475957`](https://github.com/NorbertSzala/LoanSim/actions/runs/46320475957).
 
 ## Source review recorded at authorization
 

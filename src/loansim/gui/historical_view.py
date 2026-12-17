@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -29,7 +30,9 @@ class HistoricalView(QWidget):
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("historical_intro")))
+        intro = QLabel(tr("historical_intro"))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
         form = QFormLayout()
         self.series_combo = QComboBox()
         self.series_combo.setObjectName("historical_series")
@@ -60,6 +63,9 @@ class HistoricalView(QWidget):
                 tr("historical_percent"),
                 tr("historical_kind"),
             ]
+        )
+        self.selected_table.horizontalHeader().setSectionResizeMode(
+            QHeaderView.ResizeMode.ResizeToContents
         )
         self.selected_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.selected_table)

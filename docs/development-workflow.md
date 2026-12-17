@@ -1,6 +1,6 @@
 # Development and requirements workflow
 
-The root `AGENTS.md` is the enforceable repository instruction file. `harness/status.md` records the active authorization. `PLANS.md` is a roadmap, not permission to implement. Phase 0 and Phase 1 met their local and hosted CI criteria for published commit `3642027`; Phase 2 met its local and hosted three-system CI criteria for published commit `07391f3` ([run `42482359059`](https://github.com/NorbertSzala/LoanSim/actions/runs/42482359059)). Phase 3 met its local and hosted three-system CI criteria for exact delivery commit `3a8b3ef` ([run `43710857587`](https://github.com/NorbertSzala/LoanSim/actions/runs/43710857587)). Phase 4 met its exact-commit hosted gate for `82b3e20` ([run `44958724858`](https://github.com/NorbertSzala/LoanSim/actions/runs/44958724858)). Phase 5 is authorized under the separate choices in `harness/decision-log.md`; Phases 6–7 remain locked. The eventual Phase 5 delivery commit needs its own successful hosted three-system run before final closure.
+The root `AGENTS.md` is the enforceable repository instruction file. `harness/status.md` records current authorization. `PLANS.md` is a roadmap, not permission to implement. Phases 0–7 have met the local criteria and exact-delivery-commit three-system hosted gates for their separately approved scopes, as recorded in `harness/status.md` and `harness/decision-log.md`. The latest published Phase 7 documentation commit `a661d091ed7977791f6371860727c2e4e4971fd1` passed [run `49884664739`](https://github.com/NorbertSzala/LoanSim/actions/runs/49884664739). The six other §36 candidates and automatic external providers remain deferred; a later local change has no hosted evidence until its own exact published SHA passes the gate.
 
 ## Start a session
 
@@ -17,7 +17,7 @@ For an independent audit of a previous phase or agent delivery, read the owner-p
 
 ## Make and verify changes
 
-Present a plan and file list before editing. Make coherent, reviewable changes. Run targeted checks after each change group; investigate failures and re-run. Before reporting completion, run all applicable checks, inspect outputs, verify preservation of owner files, inspect read-only Git status, and record exact results in `harness/build-log.md`. Phase 0 startup checks and Phase 1 financial tests are applicable to the current repository; export tests require a later authorized phase.
+Present a plan and file list before editing. Make coherent, reviewable changes. Run targeted checks after each change group; investigate failures and re-run. Before reporting completion, run all applicable checks, inspect outputs, verify preservation of owner files, inspect read-only Git status, and record exact results in `harness/build-log.md`. Current checks include the applicable startup, core, analysis, persistence, CSV/provider, GUI, reporting, lint, type, lockfile, and package-build checks.
 
 ## Finish a phase
 

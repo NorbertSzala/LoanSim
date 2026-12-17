@@ -176,6 +176,8 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.optimization_view, tr("tab_optimization"))
         self.break_even_view = BreakEvenView()
         self.tabs.addTab(self.break_even_view, tr("tab_break_even"))
+        for index in range(self.tabs.count()):
+            self.tabs.setTabToolTip(index, self.tabs.tabText(index))
         self.setCentralWidget(self.tabs)
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
