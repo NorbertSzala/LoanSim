@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -34,7 +35,7 @@ def _rate_label(rate: Decimal) -> str:
     return f"{mantissa}E{int(exponent) + 2:+d}%"
 
 
-class SensitivityView(QWidget):
+class SensitivityView(QScrollArea):
     """Collect explicit axes and display every modeled or infeasible cell."""
 
     run_requested = Signal(tuple, tuple)
@@ -43,8 +44,10 @@ class SensitivityView(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._grid: SensitivityGrid | None = None
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         self.scenario_label = QLabel(tr("sensitivity_choose_scenario"))
+        self.scenario_label.setWordWrap(True)
         layout.addWidget(self.scenario_label)
         assumption = QLabel(tr("sensitivity_assumption"))
         assumption.setWordWrap(True)
@@ -68,6 +71,7 @@ class SensitivityView(QWidget):
         self.run_button.setEnabled(False)
         layout.addWidget(self.run_button)
         self.error_label = QLabel("")
+        self.error_label.setWordWrap(True)
         layout.addWidget(self.error_label)
         self.heatmap = QTableWidget(0, 0)
         self.heatmap.setObjectName("sensitivity_heatmap")
@@ -77,6 +81,8 @@ class SensitivityView(QWidget):
         self.details = QLabel("")
         self.details.setWordWrap(True)
         layout.addWidget(self.details)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
         self.run_button.clicked.connect(self._request)
         self.rates_input.textChanged.connect(self._inputs_changed)
         self.extras_input.textChanged.connect(self._inputs_changed)

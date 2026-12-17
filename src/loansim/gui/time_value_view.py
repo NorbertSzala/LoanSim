@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -30,7 +31,7 @@ def _cent_text(value: Decimal) -> str:
         return f"{value.quantize(Decimal('0.01')):.2f}"
 
 
-class TimeValueView(QWidget):
+class TimeValueView(QScrollArea):
     """Collect explicit rates and show signed net values without ranking."""
 
     run_requested = Signal(object, object)
@@ -41,8 +42,10 @@ class TimeValueView(QWidget):
         self._result: TimeValueResult | None = None
         self._available = False
         self._export_allowed = True
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         self.scenario_label = QLabel(tr("time_value_choose_scenario"))
+        self.scenario_label.setWordWrap(True)
         layout.addWidget(self.scenario_label)
         self.notice = QLabel(tr("time_value_notice"))
         self.notice.setWordWrap(True)
@@ -84,6 +87,8 @@ class TimeValueView(QWidget):
         self.export_xlsx_button = QPushButton(tr("export_xlsx"))
         layout.addWidget(self.export_pdf_button)
         layout.addWidget(self.export_xlsx_button)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
         self.set_export_enabled(True)
         self.inflation_input.textChanged.connect(self._inputs_changed)
         self.discount_input.textChanged.connect(self._inputs_changed)

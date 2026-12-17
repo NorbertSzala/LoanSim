@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QSize, Signal
 from PySide6.QtWidgets import (
     QComboBox,
     QFormLayout,
@@ -66,6 +66,12 @@ class HistoricalView(QWidget):
         )
         self.selected_table.horizontalHeader().setSectionResizeMode(
             QHeaderView.ResizeMode.ResizeToContents
+        )
+        header = self.selected_table.horizontalHeader()
+        rate_heading = self.selected_table.horizontalHeaderItem(3)
+        assert rate_heading is not None
+        rate_heading.setSizeHint(
+            QSize(header.fontMetrics().horizontalAdvance(rate_heading.text()) + 16, 0)
         )
         self.selected_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
         layout.addWidget(self.selected_table)

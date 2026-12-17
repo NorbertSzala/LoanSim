@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from PySide6.QtCore import QPoint
 from PySide6.QtWidgets import QApplication, QScrollArea
 
 from loansim.gui.historical_view import HistoricalView
@@ -17,6 +18,25 @@ def test_results_remain_reachable_at_800_by_600(tmp_path: Path) -> None:
 
     assert window.width() <= 800
     assert window.height() <= 600
+    for index in range(window.tabs.count()):
+        window.tabs.setCurrentIndex(index)
+        app.processEvents()
+        assert window.width() <= 800, window.tabs.tabText(index)
+    window.tabs.setCurrentWidget(window.history)
+    app.processEvents()
+    for button in (
+        window.history.open_button,
+        window.history.duplicate_button,
+        window.history.delete_button,
+        window.history.compare_button,
+        window.history.sensitivity_button,
+        window.history.time_value_button,
+        window.history.create_template_button,
+    ):
+        position = button.mapTo(window, QPoint(0, 0))
+        assert button.isVisibleTo(window)
+        assert 0 <= position.x() and position.x() + button.width() <= window.width()
+        assert 0 <= position.y() and position.y() + button.height() <= window.height()
     window.tabs.setCurrentIndex(1)
     app.processEvents()
     results_page = window.tabs.widget(1)

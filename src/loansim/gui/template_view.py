@@ -23,7 +23,9 @@ class TemplateView(QWidget):
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
-        layout.addWidget(QLabel(tr("template_intro")))
+        intro = QLabel(tr("template_intro"))
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
         self.templates = QListWidget()
         self.templates.setObjectName("scenario_templates")
         layout.addWidget(self.templates)
