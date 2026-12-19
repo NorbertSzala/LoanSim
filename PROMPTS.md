@@ -18,6 +18,10 @@ These templates help transfer context. None grants permission beyond an explicit
 
 > Perform read-only verification/review of [files or behavior]. For a previous phase or agent delivery, consult the owner-provided local `VERIFY_PROGRESS_PROMPT.md` checklist if present. Run the applicable checks, report exact commands, exit codes, results, and unverified areas. Do not claim a phase is complete solely because a subset passes.
 
+## Redesign the existing desktop UI
+
+> When the owner explicitly assigns the existing PySide6 UI redesign, use `harness/context/ui-redesign-agent-prompt.md`. It records the owner's audience and visual preferences, requires a reviewable navigation choice, and limits implementation to existing approved functionality. Merely finding the prompt in the repository does not authorize work.
+
 ## Handoff
 
 > Update the approved documentation and logs for [completed task] with observed checks and outstanding decisions. Report the current authorization state and stop.

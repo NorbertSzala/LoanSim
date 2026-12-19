@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QHBoxLayout,
+    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -45,6 +46,9 @@ class HistoryView(QWidget):
         self.scenarios = QListWidget()
         self.scenarios.setObjectName("scenario_history")
         self.scenarios.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.empty_label = QLabel(tr("history_empty"))
+        self.empty_label.setWordWrap(True)
+        layout.addWidget(self.empty_label)
         layout.addWidget(self.scenarios)
         primary_buttons = QHBoxLayout()
         self.open_button = QPushButton(tr("open"))
@@ -224,7 +228,11 @@ class HistoryView(QWidget):
                 + (" [" + ", ".join(scenario.labels) + "]" if scenario.labels else "")
             )
             item.setData(Qt.ItemDataRole.UserRole, scenario.id)
-            item.setToolTip(tr("history_tooltip", id=scenario.id, created_at=scenario.created_at))
+            item.setToolTip(
+                scenario.name
+                + "\n"
+                + tr("history_tooltip", id=scenario.id, created_at=scenario.created_at)
+            )
             self.scenarios.addItem(item)
             if scenario.id == current_id:
                 current_item = item
@@ -233,6 +241,10 @@ class HistoryView(QWidget):
         if current_item is not None:
             self.scenarios.setCurrentItem(current_item, QItemSelectionModel.SelectionFlag.NoUpdate)
         self.scenarios.blockSignals(False)
+        self.empty_label.setText(
+            tr("history_empty" if not self._all_scenarios else "history_no_matches")
+        )
+        self.empty_label.setVisible(self.scenarios.count() == 0)
         self.compare_button.setEnabled(len(self.scenarios.selectedItems()) >= 2)
         self.group_name.setText(group_draft)
         self.labels_input.setText(labels_draft)

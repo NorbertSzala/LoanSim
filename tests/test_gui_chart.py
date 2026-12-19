@@ -2,7 +2,9 @@
 
 from datetime import date
 from decimal import Decimal
+from typing import cast
 
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QTableWidget
 
 from loansim.core.amortization import simulate
@@ -34,6 +36,33 @@ def test_chart_uses_scenario_color() -> None:
     assert chart.canvas.color.name() == "#12ab34"
 
 
+def test_balance_table_header_stays_readable_with_enlarged_text() -> None:
+    app = cast(QApplication, QApplication.instance() or QApplication([]))
+    original_font = app.font()
+    large_font = QFont(original_font)
+    large_font.setPointSizeF(large_font.pointSizeF() * 2.0)
+    app.setFont(large_font)
+    chart = None
+    try:
+        chart = BalanceChart()
+        chart.set_result(sample_snapshot().result)
+        chart.resize(720, 300)
+        chart.pages.setCurrentIndex(1)
+        chart.show()
+        app.processEvents()
+        header = chart.table.horizontalHeader()
+        balance_label = chart.table.horizontalHeaderItem(1)
+        assert balance_label is not None
+        assert (
+            header.sectionSize(1)
+            >= header.fontMetrics().horizontalAdvance(balance_label.text()) + 12
+        )
+    finally:
+        if chart is not None:
+            chart.close()
+        app.setFont(original_font)
+
+
 def test_results_show_polish_estimate_notice() -> None:
     app = QApplication.instance() or QApplication([])
     view = ResultsView()
@@ -41,6 +70,47 @@ def test_results_show_polish_estimate_notice() -> None:
     app.processEvents()
     assert "szacun" in view.notice.text().lower()
     assert "bank" in view.notice.text().lower()
+
+
+def test_results_overview_prioritizes_first_month_and_keeps_tables_secondary() -> None:
+    app = QApplication.instance() or QApplication([])
+    result = sample_snapshot().result
+    view = ResultsView()
+    view.set_result(result, scenario_name="Mieszkanie na Żoliborzu — wariant z nadpłatami")
+    view.resize(600, 550)
+    view.show()
+    app.processEvents()
+
+    assert view.scenario_name.text().startswith("Mieszkanie na Żoliborzu")
+    assert view.scenario_name.wordWrap()
+    assert "1. miesiącu" in view.first_payment_heading.text()
+    assert view.first_payment.text() == f"{result.rows[0].mandatory_payment:.2f} PLN"
+    assert view.financing_cost_heading.text() == "Modelowany koszt finansowania"
+    assert view.financing_cost.text() == f"{result.financing_cost:.2f} PLN"
+    assert "późniejsze" in view.payment_context.text().lower()
+    assert not view.details_panel.isVisible()
+    assert view.chart.pages.currentIndex() == 0
+    assert not view.chart.table.isVisible()
+
+    view.chart.pages.setCurrentIndex(1)
+    view.details_button.click()
+    app.processEvents()
+    assert view.chart.table.isVisible()
+    assert view.schedule.isVisible()
+    view.close()
+
+
+def test_stale_result_is_labeled_and_template_draft_clears_all_values() -> None:
+    QApplication.instance() or QApplication([])
+    view = ResultsView()
+    view.set_result(sample_snapshot().result)
+    view.invalidate()
+    assert "nieaktualny" in view.result_state.text().lower()
+    assert not view.export_pdf_button.isEnabled()
+    view.clear_result()
+    assert view.first_payment.text() == "—"
+    assert view.chart.table.rowCount() == 0
+    assert "Oblicz" in view.notice.text()
 
 
 def test_reopened_result_discloses_saved_engine_version() -> None:
@@ -92,6 +162,33 @@ def test_results_show_principal_requested_and_applied_extra_and_nominal_cost() -
         assert item.text() == str(expected)
     assert first.requested_extra > first.applied_extra
     assert view.nominal_cost.text() == f"{result.total_nominal_loan_cost:.2f} PLN"
+
+
+def test_large_pln_and_long_rate_source_remain_available_in_results() -> None:
+    app = QApplication.instance() or QApplication([])
+    source_name = "Źródło historyczne użytkownika " * 12
+    terms = LoanTerms(Decimal("999999999999.00"), 2, date(2026, 1, 1), InstallmentType.ANNUITY)
+    rates = VariableRate(
+        "Manual",
+        Decimal("0.02"),
+        (RateObservation(1, Decimal("0.05"), "hypothetical", source_name),),
+        date(2025, 12, 31),
+    )
+    result = simulate(terms, rates)
+    view = ResultsView()
+    view.set_result(result, scenario_name="Żółta Łódź — " * 12)
+    view.resize(600, 550)
+    view.show()
+    app.processEvents()
+    assert view.width() <= 600
+    assert view.scenario_name.wordWrap()
+    assert view.financing_cost.text() == f"{result.financing_cost:.2f} PLN"
+    headers = _headers(view.schedule)
+    item = view.schedule.item(0, headers.index("Pochodzenie stopy"))
+    assert item is not None
+    assert item.text() == source_name
+    assert item.toolTip() == source_name
+    view.close()
 
 
 def _headers(table: QTableWidget) -> list[str]:

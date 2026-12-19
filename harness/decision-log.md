@@ -261,3 +261,12 @@ The following choices describe the owner's intended redesign of existing PySide6
 | --- | --- | --- | --- | --- |
 | 2026-12-17 | Design for both first-time mortgage users and advanced scenario analysts, with a moderately dense primary dashboard, visually prioritized key facts, one simple chart, and advanced details in secondary views. Keep the presentation clear, simple, and minimalist. | A beginner-only wizard could slow repeated analysis; a permanently dense analytical cockpit could overwhelm first-time users. The selected hierarchy keeps an at-a-glance summary while preserving depth. Exact visual treatment remains a design choice to validate. | “obie grupy”; “pół-gęsty pulpit ... Plus prosty wykres. Bardziej zaawansowane funkcje i szczegóły w dodatkowych widokach”; “przejrzystość, prostotę i minimalizm”. | Existing desktop UI information hierarchy and visual direction. |
 | 2026-12-17 | Plan a full redesign of navigation for existing functions, with reviewable alternatives before settling the information architecture. | Retaining all eleven top-level tabs requires less change but limits discoverability and width; a new hierarchy changes cross-view navigation and needs interaction regressions. | “pełna przebudowa nawigacji”. | Existing PySide6 navigation and future UI prompt. |
+
+## 2026-12-17 — Local existing UI redesign choices
+
+The owner explicitly issued `harness/context/ui-redesign-agent-prompt.md` as the current local task. These choices authorize presentation and navigation work on existing features only; they do not authorize staging, a commit, a push, or a new phase.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-17 | Use a grouped left navigation panel for the eleven existing destinations. | Four top workspaces preserve content width but add a second click for some views; a task home helps first use but adds return trips for analysts. The grouped panel keeps destinations directly visible while consuming horizontal width. | “A — lewy panel z grupami” in response to three reviewable maps in this task. | Desktop navigation. |
+| 2026-12-17 | Target an 800×600 native window, including a usable compact presentation. | A 1024×768 native minimum would provide more room but exclude smaller displays and windows; the selected target requires responsive layout and scaling checks. | “800×600 także natywnie (rekomendowane)” in this task. | Desktop layout and validation. |

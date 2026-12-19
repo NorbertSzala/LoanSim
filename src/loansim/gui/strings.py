@@ -53,6 +53,12 @@ PL = {
     "tab_risk": "Ryzyko i stres",
     "tab_optimization": "Optymalizacja",
     "tab_break_even": "Próg opłacalności",
+    "nav_heading": "Nawigacja",
+    "nav_menu": "Nawigacja — wybierz widok",
+    "nav_group_main": "Praca",
+    "nav_group_scenarios": "Scenariusze",
+    "nav_group_data": "Dane",
+    "nav_group_analysis": "Analizy",
     "scenario": "Scenariusz",
     "default_scenario_name": "Nowa symulacja",
     "name": "Nazwa",
@@ -137,6 +143,7 @@ PL = {
         "Szablony powstają z zapisanych scenariuszy w Historii. "
         "Otwórz szablon, edytuj dane i naciśnij Oblicz."
     ),
+    "templates_empty": "Brak szablonów. Utwórz pierwszy z zapisanego scenariusza w Historii.",
     "template_tooltip": "Utworzono: {created}",
     "template_name_title": "Nazwa szablonu",
     "template_name_prompt": "Podaj nazwę szablonu:",
@@ -490,6 +497,22 @@ PL = {
     "comparison_field_convention_id": "konwencja obliczeń",
     "comparison_field_engine_version": "wersja silnika",
     "summary_interest": "Łączne odsetki:",
+    "result_heading": "Wynik symulacji",
+    "result_empty": "Oblicz symulację, aby zobaczyć wynik.",
+    "result_stale": "Wynik nieaktualny po zmianie danych. Oblicz ponownie.",
+    "first_payment_heading": "Rata obowiązkowa w 1. miesiącu",
+    "overview_financing_cost": "Modelowany koszt finansowania",
+    "initial_rate_heading": "Początkowa stopa nominalna",
+    "payment_context": (
+        "To rata z pierwszego miesiąca. Późniejsze raty mogą się zmienić zgodnie "
+        "z wprowadzoną ścieżką stóp, nadpłatami i kosztami."
+    ),
+    "balance_chart_heading": "Pozostały kapitał (PLN) według miesiąca",
+    "balance_chart_tab": "Wykres",
+    "balance_data_tab": "Dane wykresu",
+    "result_details": "Szczegóły wyniku i harmonogram",
+    "history_empty": "Brak zapisanych scenariuszy. Oblicz i zapisz pierwszy wynik.",
+    "history_no_matches": "Brak scenariuszy dla wybranych filtrów.",
     "summary_charges": "Opłaty kredytowe:",
     "summary_financing_cost": "Koszt finansowania:",
     "summary_lender": "Spłaty kredytodawcy:",

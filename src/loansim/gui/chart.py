@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -65,15 +66,20 @@ class BalanceChart(QWidget):
     def __init__(self) -> None:
         super().__init__()
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.pages = QTabWidget()
+        self.pages.setObjectName("balance_chart_pages")
         self.canvas = _BalanceCanvas()
-        layout.addWidget(self.canvas)
+        self.pages.addTab(self.canvas, tr("balance_chart_tab"))
         self.table = QTableWidget(0, 3)
         self.table.setObjectName("balance_values")
         self.table.setHorizontalHeaderLabels(tr_list("balance_headers"))
-        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(tr("balance_table_name"))
-        layout.addWidget(self.table)
+        self.pages.addTab(self.table, tr("balance_data_tab"))
+        layout.addWidget(self.pages)
 
     def set_result(self, result: SimulationResult) -> None:
         first_date = result.rows[0].rate_detail.period_start.isoformat() if result.rows else ""

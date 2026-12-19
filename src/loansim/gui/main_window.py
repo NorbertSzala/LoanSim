@@ -11,15 +11,21 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Any, Literal, cast
 
-from PySide6.QtCore import QCoreApplication, QStandardPaths, QThreadPool, QTimer
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtCore import QCoreApplication, QSize, QStandardPaths, Qt, QThreadPool, QTimer
+from PySide6.QtGui import QCloseEvent, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QFileDialog,
+    QHBoxLayout,
     QInputDialog,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QScrollArea,
+    QSizePolicy,
     QTabWidget,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
 )
 
 from loansim.analysis.backtest import BacktestOutcome, run_historical_backtest
@@ -55,6 +61,7 @@ from loansim.gui.comparison_chart import Axis, Metric
 from loansim.gui.comparison_view import ComparisonView
 from loansim.gui.historical_view import HistoricalView
 from loansim.gui.history_view import HistoryView
+from loansim.gui.navigation import NAVIGATION_GROUPS, NavigationPane
 from loansim.gui.optimization_view import OptimizationView
 from loansim.gui.results_view import ResultsView
 from loansim.gui.risk_stress_view import RiskGridRequest, RiskStressView
@@ -90,6 +97,26 @@ def _default_db_path() -> Path:
         else Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
     )
     return directory / "history.sqlite3"
+
+
+class _PageTabs(QTabWidget):
+    """Keep tab page APIs without the hidden tab bar imposing a window minimum."""
+
+    def minimumSizeHint(self) -> QSize:
+        if not self.tabBar().isHidden() or not self.count():
+            return super().minimumSizeHint()
+        return QSize(
+            max(
+                cast(QWidget, self.widget(index)).minimumSizeHint().width()
+                for index in range(self.count())
+            )
+            + 4,
+            max(
+                cast(QWidget, self.widget(index)).minimumSizeHint().height()
+                for index in range(self.count())
+            )
+            + 4,
+        )
 
 
 class LoanSimWindow(QMainWindow):
@@ -150,7 +177,7 @@ class LoanSimWindow(QMainWindow):
         self._validation_timer.setInterval(75)
         self._validation_timer.timeout.connect(self._validate_current)
 
-        self.tabs = QTabWidget()
+        self.tabs = _PageTabs()
         self.form = ScenarioForm()
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -178,7 +205,40 @@ class LoanSimWindow(QMainWindow):
         self.tabs.addTab(self.break_even_view, tr("tab_break_even"))
         for index in range(self.tabs.count()):
             self.tabs.setTabToolTip(index, self.tabs.tabText(index))
-        self.setCentralWidget(self.tabs)
+        self.tabs.tabBar().hide()
+        self.tabs.tabBar().setFixedSize(0, 0)
+        self.tabs.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.tabs.setDocumentMode(True)
+        self.navigation = NavigationPane()
+        self.navigation.open_requested.connect(self.tabs.setCurrentIndex)
+        self.tabs.currentChanged.connect(self.navigation.select_index)
+        self.compact_navigation = QToolButton()
+        self.compact_navigation.setObjectName("compact_navigation")
+        self.compact_navigation.setText(tr("nav_menu"))
+        self.compact_navigation.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        compact_menu = QMenu(self.compact_navigation)
+        for title, indexes in NAVIGATION_GROUPS:
+            compact_menu.addSection(tr(title))
+            for index in indexes:
+                action = compact_menu.addAction(self.tabs.tabText(index))
+                action.triggered.connect(
+                    lambda _checked=False, destination=index: self.tabs.setCurrentIndex(destination)
+                )
+        self.compact_navigation.setMenu(compact_menu)
+        self.compact_navigation.hide()
+        shell = QWidget()
+        shell_layout = QVBoxLayout(shell)
+        shell_layout.setContentsMargins(6, 6, 6, 6)
+        shell_layout.setSpacing(4)
+        shell_layout.addWidget(self.compact_navigation)
+        body = QWidget()
+        shell_layout.addWidget(body, 1)
+        body_layout = QHBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(8)
+        body_layout.addWidget(self.navigation)
+        body_layout.addWidget(self.tabs, 1)
+        self.setCentralWidget(shell)
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
         self.result_view.save_button.clicked.connect(self._save)
@@ -234,6 +294,34 @@ class LoanSimWindow(QMainWindow):
         self._refresh_history()
         self._refresh_templates()
         self._refresh_rate_series()
+
+    def _sync_navigation_width(self) -> None:
+        panel_width = self.navigation.preferred_width()
+        page_width = max(
+            cast(QWidget, self.tabs.widget(index)).minimumSizeHint().width()
+            for index in range(self.tabs.count())
+        )
+        compact = self.width() < max(900, page_width + panel_width + 20)
+        if compact:
+            self.navigation.hide()
+            self.navigation.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+            self.navigation.setMinimumWidth(0)
+            self.navigation.setMaximumWidth(350)
+            self.compact_navigation.show()
+        else:
+            self.compact_navigation.hide()
+            self.navigation.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
+            self.navigation.setFixedWidth(panel_width)
+            self.navigation.show()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "compact_navigation"):
+            self._sync_navigation_width()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self._sync_navigation_width()
 
     def _repository(self) -> ScenarioRepository:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -475,7 +563,11 @@ class LoanSimWindow(QMainWindow):
             self._historical_baseline = snapshot.original_inputs
             self._snapshot_engine_version = None
             self._dirty = True
-            self.result_view.set_result(snapshot.result, scenario_color=self.form.color.text())
+            self.result_view.set_result(
+                snapshot.result,
+                scenario_color=self.form.color.text(),
+                scenario_name=self.form.name.text(),
+            )
             self.historical_view.show_selected(path.selected_observations)
             self.historical_view.message.setText(
                 tr(
@@ -548,6 +640,7 @@ class LoanSimWindow(QMainWindow):
                 self.current_snapshot = updated
             else:
                 self._preview_snapshot = updated
+            self.result_view.set_scenario_name(self.form.name.text())
             self.result_view.save_button.setEnabled(
                 valid and self.current_snapshot is not None and not self._saving
             )
@@ -693,7 +786,9 @@ class LoanSimWindow(QMainWindow):
             self.current_snapshot = self._preview_snapshot
             self._snapshot_engine_version = None
             self.result_view.set_result(
-                self._preview_snapshot.result, scenario_color=self.form.color.text()
+                self._preview_snapshot.result,
+                scenario_color=self.form.color.text(),
+                scenario_name=self.form.name.text(),
             )
             self.tabs.setCurrentWidget(self.result_view)
             self.statusBar().showMessage(tr("calculation_ready"))
@@ -719,7 +814,11 @@ class LoanSimWindow(QMainWindow):
                 self._template_draft_pending = False
                 self.current_snapshot = snapshot
                 self._snapshot_engine_version = None
-                self.result_view.set_result(snapshot.result, scenario_color=self.form.color.text())
+                self.result_view.set_result(
+                    snapshot.result,
+                    scenario_color=self.form.color.text(),
+                    scenario_name=self.form.name.text(),
+                )
                 self.tabs.setCurrentWidget(self.result_view)
                 self.statusBar().showMessage(tr("calculation_ready"))
             self.form.calculate_button.setEnabled(not self.form.error_text)
@@ -1690,6 +1789,7 @@ class LoanSimWindow(QMainWindow):
                 record.snapshot.result,
                 engine_version=record.engine_version,
                 scenario_color=record.color,
+                scenario_name=record.name,
             )
             self.tabs.setCurrentWidget(self.result_view)
             self.statusBar().showMessage(tr("scenario_opened"))
