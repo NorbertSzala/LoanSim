@@ -2,11 +2,11 @@
 
 from PySide6.QtCore import Qt, Signal, SignalInstance
 from PySide6.QtWidgets import (
-    QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -15,14 +15,15 @@ from loansim.data.repository import TemplateSummary
 from loansim.gui.strings import tr
 
 
-class TemplateView(QWidget):
+class TemplateView(QScrollArea):
     apply_requested = Signal(str)
     rename_requested = Signal(str)
     delete_requested = Signal(str)
 
     def __init__(self) -> None:
         super().__init__()
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         intro = QLabel(tr("template_intro"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -33,15 +34,17 @@ class TemplateView(QWidget):
         layout.addWidget(self.empty_label)
         layout.addWidget(self.templates)
         buttons = QVBoxLayout()
-        self.apply_button = QPushButton(tr("template_apply"))
+        self.apply_button = QPushButton(tr("open"))
+        self.apply_button.setToolTip(tr("template_apply"))
+        self.apply_button.setAccessibleName(tr("template_apply"))
         self.rename_button = QPushButton(tr("template_rename"))
         self.delete_button = QPushButton(tr("template_delete"))
         buttons.addWidget(self.apply_button)
-        secondary_actions = QHBoxLayout()
-        secondary_actions.addWidget(self.rename_button)
-        secondary_actions.addWidget(self.delete_button)
-        buttons.addLayout(secondary_actions)
+        buttons.addWidget(self.rename_button)
+        buttons.addWidget(self.delete_button)
         layout.addLayout(buttons)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
         self.apply_button.clicked.connect(lambda: self._request(self.apply_requested))
         self.rename_button.clicked.connect(lambda: self._request(self.rename_requested))
         self.delete_button.clicked.connect(lambda: self._request(self.delete_requested))

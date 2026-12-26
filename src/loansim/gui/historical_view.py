@@ -2,15 +2,15 @@
 
 from datetime import date
 
-from PySide6.QtCore import QSize, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
-    QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -21,7 +21,7 @@ from loansim.gui.strings import tr
 from loansim.providers.models import RateSeries, SeriesObservation
 
 
-class HistoricalView(QWidget):
+class HistoricalView(QScrollArea):
     import_requested = Signal()
     delete_requested = Signal(str)
     run_requested = Signal(str, str)
@@ -29,20 +29,36 @@ class HistoricalView(QWidget):
 
     def __init__(self) -> None:
         super().__init__()
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         intro = QLabel(tr("historical_intro"))
         intro.setWordWrap(True)
         layout.addWidget(intro)
-        form = QFormLayout()
+        form = QVBoxLayout()
         self.series_combo = QComboBox()
         self.series_combo.setObjectName("historical_series")
-        form.addRow(tr("historical_series"), self.series_combo)
+        self.series_combo.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.series_combo.setMinimumContentsLength(8)
+        self.series_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        series_label = QLabel(tr("historical_series"))
+        series_label.setWordWrap(True)
+        series_label.setBuddy(self.series_combo)
+        form.addWidget(series_label)
+        form.addWidget(self.series_combo)
         self.start_date = QLineEdit(date.today().isoformat())
         self.start_date.setObjectName("historical_start_date")
-        form.addRow(tr("historical_start_date"), self.start_date)
+        start_label = QLabel(tr("historical_start_date"))
+        start_label.setWordWrap(True)
+        start_label.setBuddy(self.start_date)
+        form.addWidget(start_label)
+        form.addWidget(self.start_date)
         layout.addLayout(form)
-        buttons = QHBoxLayout()
-        self.import_button = QPushButton(tr("historical_import"))
+        buttons = QVBoxLayout()
+        self.import_button = QPushButton(tr("historical_import_short"))
+        self.import_button.setAccessibleName(tr("historical_import"))
+        self.import_button.setToolTip(tr("historical_import"))
         self.delete_button = QPushButton(tr("historical_delete"))
         self.run_button = QPushButton(tr("historical_run"))
         buttons.addWidget(self.import_button)
@@ -74,12 +90,22 @@ class HistoricalView(QWidget):
             QSize(header.fontMetrics().horizontalAdvance(rate_heading.text()) + 16, 0)
         )
         self.selected_table.setEditTriggers(QTableWidget.EditTrigger.NoEditTriggers)
+        self.selected_table.setMinimumWidth(0)
+        self.selected_table.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
         layout.addWidget(self.selected_table)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
         self.import_button.clicked.connect(self.import_requested.emit)
         self.delete_button.clicked.connect(self._delete)
         self.run_button.clicked.connect(self._run)
         self.start_date.textChanged.connect(lambda _text: self.changed.emit())
         self.series_combo.currentIndexChanged.connect(lambda _index: self.changed.emit())
+        self.series_combo.currentIndexChanged.connect(self._sync_series_tooltip)
+
+    def _sync_series_tooltip(self, index: int) -> None:
+        self.series_combo.setToolTip(
+            self.series_combo.itemData(index, Qt.ItemDataRole.ToolTipRole) if index >= 0 else ""
+        )
 
     def set_series(self, series: tuple[RateSeries, ...], *, selected: str | None = None) -> None:
         previous = selected or self.series_combo.currentData()
@@ -91,10 +117,16 @@ class HistoricalView(QWidget):
                 item.content_sha256,
             )
             index = self.series_combo.count() - 1
-            self.series_combo.setItemData(index, item.content_sha256, 3)
+            self.series_combo.setItemData(
+                index,
+                f"{item.index_name} {item.tenor}\n"
+                f"{item.source_name}\nSHA-256: {item.content_sha256}",
+                Qt.ItemDataRole.ToolTipRole,
+            )
         index = self.series_combo.findData(previous)
         if index >= 0:
             self.series_combo.setCurrentIndex(index)
+        self._sync_series_tooltip(self.series_combo.currentIndex())
         self.series_combo.blockSignals(False)
         enabled = bool(series)
         self.delete_button.setEnabled(enabled)

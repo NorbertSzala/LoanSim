@@ -4,12 +4,13 @@ from PySide6.QtCore import QItemSelectionModel, Qt, Signal, SignalInstance
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
-    QHBoxLayout,
     QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -18,7 +19,7 @@ from loansim.data.repository import ComparisonSet, ScenarioSummary
 from loansim.gui.strings import tr
 
 
-class HistoryView(QWidget):
+class HistoryView(QScrollArea):
     open_requested = Signal(str)
     duplicate_requested = Signal(str)
     delete_requested = Signal(str)
@@ -34,13 +35,24 @@ class HistoryView(QWidget):
     def __init__(self) -> None:
         super().__init__()
         self._all_scenarios: tuple[ScenarioSummary, ...] = ()
-        layout = QVBoxLayout(self)
+        content = QWidget()
+        layout = QVBoxLayout(content)
         self.group_filter = QComboBox()
         self.group_filter.setObjectName("history_group_filter")
+        self.group_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.group_filter.setMinimumContentsLength(12)
+        self.group_filter.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.group_filter.addItem(tr("group_all"), None)
         layout.addWidget(self.group_filter)
         self.label_filter = QComboBox()
         self.label_filter.setObjectName("history_label_filter")
+        self.label_filter.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.label_filter.setMinimumContentsLength(12)
+        self.label_filter.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.label_filter.addItem(tr("label_all"), None)
         layout.addWidget(self.label_filter)
         self.scenarios = QListWidget()
@@ -50,7 +62,7 @@ class HistoryView(QWidget):
         self.empty_label.setWordWrap(True)
         layout.addWidget(self.empty_label)
         layout.addWidget(self.scenarios)
-        primary_buttons = QHBoxLayout()
+        primary_buttons = QVBoxLayout()
         self.open_button = QPushButton(tr("open"))
         self.duplicate_button = QPushButton(tr("duplicate"))
         self.delete_button = QPushButton(tr("delete"))
@@ -64,34 +76,41 @@ class HistoryView(QWidget):
         primary_buttons.addWidget(self.delete_button)
         primary_buttons.addWidget(self.compare_button)
         layout.addLayout(primary_buttons)
-        analysis_buttons = QHBoxLayout()
+        analysis_buttons = QVBoxLayout()
         analysis_buttons.addWidget(self.sensitivity_button)
         analysis_buttons.addWidget(self.time_value_button)
         analysis_buttons.addWidget(self.create_template_button)
         layout.addLayout(analysis_buttons)
-        groups = QHBoxLayout()
+        groups = QVBoxLayout()
         self.group_name = QLineEdit()
         self.group_name.setPlaceholderText(tr("group_placeholder"))
         self.set_group_button = QPushButton(tr("group_assign"))
         groups.addWidget(self.group_name)
         groups.addWidget(self.set_group_button)
         layout.addLayout(groups)
-        labels = QHBoxLayout()
+        labels = QVBoxLayout()
         self.labels_input = QLineEdit()
         self.labels_input.setPlaceholderText(tr("labels_placeholder"))
         self.set_labels_button = QPushButton(tr("labels_assign"))
         labels.addWidget(self.labels_input)
         labels.addWidget(self.set_labels_button)
         layout.addLayout(labels)
-        set_controls = QHBoxLayout()
+        set_controls = QVBoxLayout()
         self.comparison_sets = QComboBox()
         self.comparison_sets.setObjectName("comparison_sets")
+        self.comparison_sets.setSizeAdjustPolicy(
+            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+        self.comparison_sets.setMinimumContentsLength(12)
+        self.comparison_sets.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.open_set_button = QPushButton(tr("comparison_open_set"))
         self.delete_set_button = QPushButton(tr("comparison_delete_set"))
         set_controls.addWidget(self.comparison_sets)
         set_controls.addWidget(self.open_set_button)
         set_controls.addWidget(self.delete_set_button)
         layout.addLayout(set_controls)
+        self.setWidgetResizable(True)
+        self.setWidget(content)
         self.open_button.clicked.connect(lambda: self._request(self.open_requested))
         self.duplicate_button.clicked.connect(lambda: self._request(self.duplicate_requested))
         self.delete_button.clicked.connect(lambda: self._request(self.delete_requested))

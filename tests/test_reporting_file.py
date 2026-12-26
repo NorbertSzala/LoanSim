@@ -1,5 +1,7 @@
 """Atomic report writes and collision handling."""
 
+import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,8 @@ def test_new_export_uses_a_sibling_temporary_file(tmp_path: Path) -> None:
     write_export(target, b"new report")
     assert target.read_bytes() == b"new report"
     assert list(tmp_path.iterdir()) == [target]
+    if os.name != "nt":
+        assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 def test_existing_export_requires_explicit_replacement(tmp_path: Path) -> None:

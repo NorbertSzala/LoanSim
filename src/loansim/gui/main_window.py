@@ -9,6 +9,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from importlib.metadata import version
 from pathlib import Path
+from threading import Lock
 from typing import Any, Literal, cast
 
 from PySide6.QtCore import QCoreApplication, QSize, QStandardPaths, Qt, QThreadPool, QTimer
@@ -46,6 +47,13 @@ from loansim.analysis.time_value import TimeValueResult, analyze_time_value
 from loansim.core.amortization import simulate
 from loansim.core.models import Charge, LoanTerms, OverpaymentPlan
 from loansim.core.rates import FixedRate, RatePlan, VariableRate
+from loansim.data.backup import (
+    PRIVATE_DIR_NAME,
+    backup_database,
+    prepare_private_database,
+    restore_database,
+    validate_backup,
+)
 from loansim.data.codec import ScenarioSnapshot
 from loansim.data.repository import (
     ComparisonSet,
@@ -67,7 +75,12 @@ from loansim.gui.results_view import ResultsView
 from loansim.gui.risk_stress_view import RiskGridRequest, RiskStressView
 from loansim.gui.scenario_form import ScenarioForm
 from loansim.gui.sensitivity_view import SensitivityView
-from loansim.gui.strings import localize_core_error, localize_template_error, tr
+from loansim.gui.strings import (
+    localize_backup_error,
+    localize_core_error,
+    localize_template_error,
+    tr,
+)
 from loansim.gui.template_view import TemplateView
 from loansim.gui.time_value_view import TimeValueView
 from loansim.gui.worker import Task
@@ -96,6 +109,8 @@ def _default_db_path() -> Path:
         if configured
         else Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
     )
+    if os.name == "nt":
+        return directory / PRIVATE_DIR_NAME / "history.sqlite3"
     return directory / "history.sqlite3"
 
 
@@ -125,6 +140,11 @@ class LoanSimWindow(QMainWindow):
         self.setWindowTitle(tr("app_name"))
         self.resize(1100, 800)
         self.db_path = db_path or _default_db_path()
+        self._legacy_data_root = (
+            self.db_path.parent.parent if db_path is None and os.name == "nt" else None
+        )
+        self._private_location_lock = Lock()
+        self._private_location_ready = False
         self.pool = QThreadPool.globalInstance()
         self._tasks: list[Task] = []
         self._generation = 0
@@ -166,6 +186,7 @@ class LoanSimWindow(QMainWindow):
         self._saving = False
         self._exporting = False
         self._close_when_idle = False
+        self._restoring = False
         self._preview_snapshot: ScenarioSnapshot | None = None
         self._template_draft_pending = False
         self.current_id: str | None = None
@@ -214,7 +235,9 @@ class LoanSimWindow(QMainWindow):
         self.tabs.currentChanged.connect(self.navigation.select_index)
         self.compact_navigation = QToolButton()
         self.compact_navigation.setObjectName("compact_navigation")
-        self.compact_navigation.setText(tr("nav_menu"))
+        self.compact_navigation.setText(tr("nav_menu_short"))
+        self.compact_navigation.setAccessibleName(tr("nav_menu"))
+        self.compact_navigation.setToolTip(tr("nav_menu"))
         self.compact_navigation.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         compact_menu = QMenu(self.compact_navigation)
         for title, indexes in NAVIGATION_GROUPS:
@@ -239,6 +262,9 @@ class LoanSimWindow(QMainWindow):
         body_layout.addWidget(self.navigation)
         body_layout.addWidget(self.tabs, 1)
         self.setCentralWidget(shell)
+        data_menu = self.menuBar().addMenu(tr("data_menu"))
+        data_menu.addAction(tr("backup_create"), self._backup_database)
+        data_menu.addAction(tr("backup_restore"), self._restore_database)
         self.form.changed.connect(self._form_changed)
         self.form.calculate_button.clicked.connect(self._calculate)
         self.result_view.save_button.clicked.connect(self._save)
@@ -324,8 +350,104 @@ class LoanSimWindow(QMainWindow):
         self._sync_navigation_width()
 
     def _repository(self) -> ScenarioRepository:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        if self._legacy_data_root is not None:
+            with self._private_location_lock:
+                if not self._private_location_ready:
+                    prepare_private_database(self._legacy_data_root)
+                    self._private_location_ready = True
         return ScenarioRepository(self.db_path)
+
+    def _backup_database(self) -> None:
+        if self._tasks or self._restoring:
+            self.statusBar().showMessage(tr("wait_operation"))
+            return
+        if self._legacy_data_root is not None and not self._private_location_ready:
+            QMessageBox.warning(self, tr("backup_error_title"), tr("backup_unavailable_migration"))
+            return
+        suggested = Path.home() / f"LoanSim-backup-{date.today().isoformat()}.sqlite3"
+        selected, _filter = QFileDialog.getSaveFileName(
+            self, tr("backup_create"), str(suggested), tr("backup_filter")
+        )
+        if not selected:
+            return
+        destination = Path(selected)
+        if destination.suffix.lower() != ".sqlite3":
+            QMessageBox.warning(self, tr("backup_error_title"), tr("backup_extension_error"))
+            return
+        if destination.exists() or destination.is_symlink():
+            QMessageBox.warning(self, tr("backup_error_title"), tr("backup_exists"))
+            return
+
+        def saved(path: Path) -> None:
+            self.statusBar().showMessage(tr("backup_saved", path=path))
+
+        def failed(message: str) -> None:
+            QMessageBox.warning(self, tr("backup_error_title"), localize_backup_error(message))
+
+        self._run(lambda: backup_database(self.db_path, destination), saved, failed)
+
+    def _restore_database(self) -> None:
+        if self._tasks or self._restoring:
+            self.statusBar().showMessage(tr("wait_operation"))
+            return
+        if self._legacy_data_root is not None and not self._private_location_ready:
+            QMessageBox.warning(self, tr("backup_error_title"), tr("backup_unavailable_migration"))
+            return
+        selected, _filter = QFileDialog.getOpenFileName(
+            self,
+            tr("backup_restore"),
+            str(Path.home()),
+            tr("backup_filter"),
+            "",
+            QFileDialog.Option.DontResolveSymlinks,
+        )
+        if not selected:
+            return
+        source = Path(selected)
+
+        def failed(message: str) -> None:
+            self.setEnabled(True)
+            self._restoring = False
+            QMessageBox.warning(self, tr("backup_error_title"), localize_backup_error(message))
+
+        def validated(expected_digest: str) -> None:
+            if self._tasks:
+                self.statusBar().showMessage(tr("wait_operation"))
+                return
+            if (
+                QMessageBox.question(
+                    self,
+                    tr("restore_confirm_title"),
+                    tr("restore_confirm_question"),
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No,
+                )
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+            if self._tasks:
+                self.statusBar().showMessage(tr("wait_operation"))
+                return
+            self._restoring = True
+            self._validation_timer.stop()
+            self.setEnabled(False)
+
+            def restored(safety: Path) -> None:
+                self.setEnabled(True)
+                self._restoring = False
+                self._dirty = False
+                QMessageBox.information(
+                    self, tr("restore_done_title"), tr("restore_done", path=safety)
+                )
+                self.close()
+
+            self._run(
+                lambda: restore_database(self.db_path, source, expected_digest=expected_digest),
+                restored,
+                failed,
+            )
+
+        self._run(lambda: validate_backup(source), validated, failed)
 
     def _run(
         self,
@@ -344,6 +466,18 @@ class LoanSimWindow(QMainWindow):
         def failed(message: str) -> None:
             self._tasks.remove(task)
             if on_failure is None:
+                if any(
+                    marker in message
+                    for marker in (
+                        "private migration",
+                        "private database path",
+                        "private data directory",
+                        "current Windows user",
+                        "could not restrict",
+                        "could not read file owner",
+                    )
+                ):
+                    message = localize_backup_error(message)
                 self.statusBar().showMessage(message)
                 self.form.error_label.setText(message)
             else:

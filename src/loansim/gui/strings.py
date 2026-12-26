@@ -5,6 +5,46 @@ from decimal import Decimal
 
 PL = {
     "app_name": "LoanSim",
+    "data_menu": "Dane",
+    "backup_create": "Utwórz kopię bazy…",
+    "backup_restore": "Przywróć bazę z kopii…",
+    "backup_filter": "Kopia LoanSim (*.sqlite3)",
+    "backup_error_title": "Kopia bazy",
+    "backup_extension_error": "Wybierz nazwę pliku z rozszerzeniem .sqlite3.",
+    "backup_exists": "Ten plik już istnieje. Wybierz inną nazwę kopii.",
+    "backup_saved": "Zapisano kopię bazy: {path}",
+    "backup_error_invalid": "Wybrany plik nie jest prawidłową kopią bazy LoanSim.",
+    "backup_error_changed": "Wybrana kopia zmieniła się po sprawdzeniu. Wybierz ją ponownie.",
+    "backup_error_version": "Wersja schematu kopii nie jest obsługiwana przez tę aplikację.",
+    "backup_error_owner": "Plik bazy musi należeć do bieżącego użytkownika Windows.",
+    "backup_error_acl": "Nie można ustawić prywatnych uprawnień pliku lub katalogu.",
+    "backup_error_sidecar": (
+        "Baza jest używana przez SQLite. Zamknij inne połączenia i spróbuj ponownie."
+    ),
+    "backup_error_migration_sidecar": (
+        "Poprzednia baza ma plik dziennika SQLite. Zamknij inne połączenia i "
+        "sprawdź odzyskiwanie danych przed migracją."
+    ),
+    "backup_error_migration_ambiguous": (
+        "Wykryto dwie bazy bez potwierdzonej migracji. Zachowano obie; "
+        "wybór aktywnej bazy wymaga ręcznego sprawdzenia."
+    ),
+    "backup_error_migration_changed": (
+        "Poprzednia baza zmieniła się podczas migracji. Zachowano obie kopie; "
+        "sprawdź je przed ponowieniem."
+    ),
+    "backup_error_generic": "Nie udało się wykonać operacji na bazie: {detail}",
+    "backup_unavailable_migration": (
+        "Najpierw rozwiąż błąd migracji katalogu danych i uruchom aplikację ponownie."
+    ),
+    "restore_confirm_title": "Przywracanie bazy",
+    "restore_confirm_question": (
+        "Kopia została sprawdzona. Zastąpić bieżącą bazę? "
+        "Przed zmianą zostanie zachowana kopia awaryjna. "
+        "Niezapisane dane formularza zostaną utracone, a aplikacja zamknięta."
+    ),
+    "restore_done_title": "Baza przywrócona",
+    "restore_done": "Przywrócono bazę. Kopia awaryjna: {path}. Uruchom aplikację ponownie.",
     "empty": "—",
     "tab_simulation": "Symulacja",
     "tab_results": "Wyniki",
@@ -17,6 +57,7 @@ PL = {
         "(ułamek roczny), nadpłaty i koszty na karcie Symulacja."
     ),
     "historical_series": "Wersja szeregu CSV",
+    "historical_import_short": "Importuj CSV",
     "historical_start_date": "Data startu (RRRR-MM-DD)",
     "historical_import": "Importuj CSV UTF-8",
     "historical_delete": "Usuń wersję",
@@ -55,6 +96,7 @@ PL = {
     "tab_break_even": "Próg opłacalności",
     "nav_heading": "Nawigacja",
     "nav_menu": "Nawigacja — wybierz widok",
+    "nav_menu_short": "Widoki",
     "nav_group_main": "Praca",
     "nav_group_scenarios": "Scenariusze",
     "nav_group_data": "Dane",
@@ -568,13 +610,13 @@ PL = {
     "invalid_observation_kind": "Rodzaj obserwacji musi być historyczny lub hipotetyczny",
     "missing_first_index": "Brak początkowej wartości indeksu",
     "first_index_conflict": "Indeks początkowy jest sprzeczny z pierwszą obserwacją",
-    "name_required": "name: podaj nazwę scenariusza",
-    "color_format": "color: wpisz kolor w formacie #RRGGBB",
+    "name_required": "Nazwa: podaj nazwę scenariusza",
+    "color_format": "Kolor (#RRGGBB): wpisz kolor w formacie #RRGGBB",
     "nominal_missing": "Brak stopy nominalnej",
     "periodic_nominal_missing": "Brak początkowej stopy nominalnej",
     "margin_missing": "Brak marży",
-    "extra_after_term": "one_time: okres nadpłaty przekracza okres kredytu",
-    "charge_after_term": "charges: okres kosztu przekracza okres kredytu",
+    "extra_after_term": "Nadpłaty jednorazowe: okres nadpłaty przekracza okres kredytu",
+    "charge_after_term": "Koszty dodatkowe: okres kosztu przekracza okres kredytu",
     "unknown_saved_choice": "Nieznana wartość pola wyboru w zapisanym scenariuszu",
     "invalid_saved_derived": "Nieprawidłowa zapisana wartość wyliczona",
     "invalid_saved_origin": "Nieprawidłowe zapisane pochodzenie wartości",
@@ -705,6 +747,39 @@ def localize_template_error(message: str) -> str:
     if message == tr("invalid_saved_state"):
         return message
     return tr("template_error_generic")
+
+
+def localize_backup_error(message: str) -> str:
+    """Explain known copy and permission failures in the desktop language."""
+    if "legacy SQLite sidecar" in message:
+        return tr("backup_error_migration_sidecar")
+    if "restore source is missing or is a link" in message:
+        return tr("backup_error_invalid")
+    if "restore source changed after validation" in message:
+        return tr("backup_error_changed")
+    if "ambiguous private database migration" in message:
+        return tr("backup_error_migration_ambiguous")
+    if "legacy database changed during private migration" in message:
+        return tr("backup_error_migration_changed")
+    if "schema" in message:
+        return tr("backup_error_version")
+    if "could not restrict" in message or "could not read file owner" in message:
+        return tr("backup_error_acl")
+    if "owner" in message or "belong to the current Windows user" in message:
+        return tr("backup_error_owner")
+    if "sidecar" in message:
+        return tr("backup_error_sidecar")
+    if any(
+        marker in message
+        for marker in (
+            "integrity",
+            "not a LoanSim database",
+            "file is not a database",
+            "database disk image is malformed",
+        )
+    ):
+        return tr("backup_error_invalid")
+    return tr("backup_error_generic", detail=message)
 
 
 def explain_derived(text: str | None) -> str:

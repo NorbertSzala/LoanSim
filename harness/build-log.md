@@ -689,3 +689,333 @@ Focused red/green checks reproduced missing navigation and overview controls, an
 Native Qt Cocoa checks used an isolated temporary database and exited **0**. At 125% and 200% application font scale the window measured **800×600**, with no horizontal scrolling in Results, including its expanded details. At 200%, the enlarged numeric balance header had 296 pixels for 277 pixels of text and padding; the wider 1100×800 view showed the complete left navigation labels. A native unsaved-change dialog was rendered at 200% and its prompt and buttons were visible. A native recheck after the focus fix confirmed the same 800×600 sizing and header measurements; synthetic Tab input lacked an active native window and yielded no focus widget, so native keyboard focus was not established by that probe. Offscreen and native screenshots used temporary paths under `/private/tmp`; they are not shipped artifacts. Windows/Linux native windows, assistive-technology behavior, and hosted CI for this uncommitted worktree were not observed. An initial native recheck command exited 2 after its temporary probe file disappeared between sessions; recreating the probe and rerunning produced the stated measurements. No staging, commit, push, or history-changing Git operation was performed.
 
 Final verification after the test type correction and documentation update: the full offscreen command with `HYPOTHESIS_STORAGE_DIRECTORY=/private/tmp/loansim-ui-redesign-final4-hypothesis` exited **0: 445 passed in 45.84 s**. Ruff lint and format exited **0** (109 files formatted); mypy with `MYPY_CACHE_DIR=/private/tmp/loansim-ui-redesign-mypy-final5` exited **0** (102 source files); `uv lock --check --offline` exited **0** (25 packages); `uv build --offline --out-dir /private/tmp/loansim-ui-redesign-final4-build` exited **0** and produced wheel and sdist with `navigation.py` present. The five edited/new task documents passed heading, whitespace, and relative-link validation; the source-requirements SHA-256 remained unchanged. `git diff --check`, `git diff --cached --exit-code`, and `git -C configure-cc status --short` exited **0**; the latter two had empty output. `PROMPTS.md` remained the sole pre-existing modification and was not edited in this task.
+
+## 2026-12-19 — Independent existing-UI remediation
+
+The owner issued `harness/context/independent-project-remediation-prompt.md` for local confirmed-defect correction. Initial read-only Git inspection found `master` and `origin/master` at `c4601071d67578480f35e271d5e79a4c4d28accc`, an empty index and tracked diff, and only the owner's untracked remediation prompt. Ignored local skills, environments, caches, `VERIFY_PROGRESS_PROMPT.md`, and `configure-cc/` were identified and preserved. GitHub's exact-SHA [run `50481250593`](https://github.com/NorbertSzala/LoanSim/actions/runs/50481250593) was `completed/failure`: Ubuntu and macOS passed install, import, test, lint, format, type check, and build. The complete Windows job log was accessible through the connected GitHub tool and reported **441 passed, 4 failed** in 86.45 seconds. `test_balance_table_header_stays_readable_with_enlarged_text` measured 556 pixels for 552 pixels of text plus the required 12-pixel inset; `test_empty_and_dense_saved_lists_keep_full_names_available` observed History width 616 after requesting 600; `test_large_text_keeps_eleven_destinations_reachable_at_800_by_600` observed window width 1266; and `test_template_actions_fit_with_enlarged_text` observed Template width 712 after requesting 620. The Windows `Test` step exited 1, so its lint, format, mypy, and build steps were skipped. These are Windows observations for the published SHA, not proof about the new local worktree.
+
+Local offscreen probing with a 220% font and 150% font stretch reproduced a 1361-pixel window: History and Historical data minimum widths were 1298 and 1337 pixels. The two new targeted regressions for wide font metrics and the leaked `price` label failed first (exit 1, two failures); four additional label checks also failed before the copy correction (exit 1, four failures). History, Historical data, and Templates now keep their original page objects as scroll areas; History actions use narrower rows, Historical data stacks its form labels and controls, and Templates shows one action per row with a short visible Open label and the full action in its tooltip and accessible name. The balance-table heading has an explicit font-based size hint. Existing Polish field/table labels replace internal keys in numeric, date, and form messages while error highlighting and accessibility descriptions remain linked. The focused layout/navigation/chart tests passed **23/23** after the first layout correction; the focused form/workflow tests passed **33/33**. A follow-up wide-font regression for horizontal page scrolling failed at 128 pixels in History before reflow; after reflow, the focused layout/navigation/historical/chart group passed **30/30**. The first broad GUI run passed **162/162** before that final reflow. Ruff initially found one overlong new test line and format differences in two edited files; both were formatted and the final checks below passed.
+
+Final post-code verification: `QT_QPA_PLATFORM=offscreen PYTHONDONTWRITEBYTECODE=1 HYPOTHESIS_STORAGE_DIRECTORY=/private/tmp/loansim-remediation-full-hypothesis .venv/bin/python -m pytest -q -p no:cacheprovider` exited **0: 447 passed in 44.87 s**. `.venv/bin/ruff check .codex/hooks src tests` exited **0**, and `.venv/bin/ruff format --check .codex/hooks src tests` exited **0: 109 files already formatted**. `MYPY_CACHE_DIR=/private/tmp/loansim-remediation-mypy-final .venv/bin/mypy .codex/hooks src/loansim tests` exited **0: no issues in 102 source files**. `uv lock --check --offline` exited **0: 25 packages resolved**. `uv build --offline --out-dir /private/tmp/loansim-remediation-build` exited **0** and produced wheel and sdist. Python archive inspection exited **0**: the wheel has 65 entries, the sdist 168, both contain Noto Sans and `OFL.txt`, and neither contains a SQLite database. Offscreen package import and 11-page startup exited **0**. A separate visible-form probe exited **0** and showed `Nieprawidłowa liczba: Cena (PLN)` in the error label and accessible description with Calculate disabled. An isolated `UV_PROJECT_ENVIRONMENT=/private/tmp/loansim-remediation-clean-venv uv sync --locked --dev --offline` first failed under the sandbox because the global uv cache was unwritable (exit 2); the approved unsandboxed retry reached an uncached Ruff wheel and exited 1 with network disabled. The subsequent approved locked online install exited **0: 24 packages installed**; import and 11-page offscreen startup from that fresh environment exited **0**.
+
+Final native Qt Cocoa probes on the corrected worktree exited **0** at both scales. At `QT_SCALE_FACTOR=1.25`, the screen reported 1176×738 available logical pixels and an 800×600 window; History, Templates, and Historical data had no page-level horizontal scroll, while History had vertical range 136. At `QT_SCALE_FACTOR=2.0`, the available screen was 735×462, below the approved 800×600 target; the system constrained the window to 735×430. History and Historical data had vertical scroll ranges 306 and 123, with no page-level horizontal scroll. This establishes native macOS geometry, not native Windows/Linux appearance, keyboard focus, or assistive-technology behavior. A file-mode probe in a temporary 0755 directory with umask 022 exited **0** and observed SQLite 0644 and an atomic export 0600. No permission, backup, or encryption policy was implemented; the owner decision remains open. No reporting formula or value changed, so reports were not recalculated for this remediation. The new local changes remain unstaged; no commit, push, or new exact-SHA hosted gate was authorized.
+
+## 2026-12-19 — Local data-safety remediation in progress
+
+The owner selected both existing-UI remediation and local-data safety, then
+approved private files with manual copy/restore, tighter access for new and
+existing databases, owner-only Windows file ACLs, and restore only after copy
+validation, explicit confirmation, and retention of the old database. The work
+remains local and unstaged. The pre-existing twelve-file UI correction and the
+owner's untracked remediation prompt were preserved.
+
+The new data boundary creates or tightens SQLite databases before opening them,
+restricts report-export files before writing payload bytes, and offers manual
+copy/restore in the Data menu. SQLite online backup and validation run in a
+private staging directory; a complete copy is published through a private
+sibling file. Restore validates a disposable copy, checks records and schema,
+retains a unique safety copy, rejects live sidecars, and closes the GUI after a
+confirmed replacement. A Windows-specific native ACL assertion is included but
+cannot execute on the local macOS host. Research of SQLite's Windows VFS and
+Microsoft file ACL behavior found that an active database's rollback journal
+inherits its parent directory ACL. The owner was asked to choose a policy for
+the configured Windows directory; no choice is recorded yet.
+
+Initial targeted storage/report/GUI tests passed **56/56**. Initial Ruff lint
+reported an overlong line and import order; mypy on macOS reported Windows-only
+`ctypes` attributes; both were corrected. The first new focused run passed
+**11/11**, and the first complete run passed **455 tests, one Windows-only skip**
+in 54.80 seconds. After moving SQLite copy work into a private staging directory,
+the new focused run passed **13 tests, one skip**; the complete run passed
+**457 tests, one skip** in 54.03 seconds. The subsequent GUI worker guard and
+private-directory regression passed **14 focused tests, one skip**. Ruff lint
+passed, format check reported **114 files already formatted**, mypy passed
+**107 source files**, and `git diff --check` exited 0 after these edits.
+`uv lock --check --offline` with a writable temporary cache resolved **25
+packages**. An offline build using that empty cache failed because Hatchling was
+not cached there; an approved unsandboxed retry using the existing cache built
+the wheel and sdist successfully. Archive inspection found both new data modules
+in both artifacts and no `.sqlite3` database file. The five edited/new Markdown
+files checked at that point had zero broken relative links; the primary source
+requirements blob still matched HEAD. No Windows native execution or new hosted
+exact-SHA CI is claimed. No Git staging, commit, or push was performed.
+
+Fresh final check of the current code after the GUI guard and staging-directory
+test: the complete offscreen suite exited **0: 458 passed, one Windows-only skip
+in 54.28 s**. Ruff lint exited 0; format check exited 0 with **114 files already
+formatted**; mypy exited 0 with **107 source files** checked. The unresolved
+Windows custom-directory policy and native Windows/hosted execution are still
+outside this local evidence.
+
+The owner then chose an owner-only Windows subdirectory and safe migration of an
+existing root database. The normal Windows path now uses `LoanSim-private/` under
+the configured data root. A worker prepares its inheritable owner ACL, copies
+and validates the legacy database, records its source digest, and renames the
+original to a private migration-safety file. It refuses live legacy sidecars,
+ambiguous pre-existing private files, and a source changed during an interrupted
+migration. Cross-platform real-file tests covered successful migration,
+idempotence, a sidecar, a failed rename followed by recovery, and ambiguous or
+changed states. Windows-only offscreen startup and native ACL/journal assertions
+are included but skipped on macOS.
+
+Final post-change verification: the complete offscreen suite exited **0: 464
+passed, 3 Windows-only skips in 53.83 s**. Ruff lint exited 0; format check
+exited 0 with **114 files already formatted**; mypy exited 0 with **107 source
+files**; offline lock check exited 0 with **25 packages**. The approved offline
+build using the existing cache exited 0 and produced wheel and sdist; archive
+inspection found both new data modules in each and no `.sqlite3` database file.
+Native Windows execution and a hosted exact-SHA three-system gate remain
+unverified because the worktree is unstaged and no delivery operation was
+authorized. No Git staging, commit, or push was performed.
+
+A final guard prevents manual copy/restore controls from opening when the
+Windows private-location migration has failed; a focused GUI test confirmed
+both actions stop before showing a file dialog. After this last code change,
+the complete offscreen suite exited **0: 465 passed, 3 Windows-only skips in
+54.25 s**. Ruff lint and format exited 0 (114 files formatted); mypy exited 0
+(107 source files); offline lock check exited 0 (25 packages). The final offline
+wheel/sdist build exited 0, and archive inspection again found both new data
+modules and no `.sqlite3` database file. These are local results; no native
+Windows or new hosted run has been observed.
+
+## 2026-12-19 — Independent remediation verification prompt
+
+The owner requested a reusable prompt to independently verify the local UI and
+data-safety corrections and asked for the current project stage. The initial
+read-only Git baseline was `master` at `c4601071d67578480f35e271d5e79a4c4d28accc`
+with the prior product/documentation changes unstaged and the owner's remediation
+prompt untracked. This task created
+`context/independent-remediation-verification-prompt.md` and linked it from
+`PROMPTS.md`. The prompt is read-only, distinguishes the published failed
+Windows run from the local worktree, requires native Windows ACL/journal and UI
+evidence where available, and reserves the exact-SHA three-system hosted gate
+for a separately authorized delivery.
+
+Fresh documentation validation read both edited/new prompt files as UTF-8,
+checked headings, trailing whitespace, and relative links, and reported
+`DOCS_OK 2 BROKEN []`, exit 0. `git diff --check` exited 0. The primary source
+requirements blob matched HEAD (`f36e7856e5dae6eb18ca6f91ca50f1a22923a5c7`),
+and the separate `configure-cc/` checkout had no reported changes. No product
+code or test was edited for this prompt task, so the 465-test result remains
+prior local evidence rather than a new run. No Git staging, commit, or push
+was performed.
+
+## 2026-12-20 — UI and local-data remediation handoff
+
+The owner authorized local repairs to the independent audit findings. The
+starting checkout remained `master` at `c4601071d67578480f35e271d5e79a4c4d28accc`
+with upstream `origin/master`, an empty index, the earlier UI/data work unstaged,
+and the backup/data-safety modules and tests untracked. The published run
+`50481250593` belongs to HEAD and was not used as evidence for these corrections.
+
+Real SQLite and GUI tests first reproduced restore-source symlink acceptance:
+`validate_backup` returned normally for a link to a valid copy and GUI validation
+reached the replacement question. `_read_only` resolved the path before SQLite
+opened it. The selected file is now checked as a regular non-link before
+validation and again during restore. The restore chooser requests Qt's
+`DontResolveSymlinks` option so the selected link remains visible to validation.
+The GUI carries a source digest from
+validation to the replacement worker. A changed source is refused before a safety
+copy is created. The owner explicitly allowed a regular restore file reached
+through a symlinked parent directory; that boundary is recorded in the decision
+log and local-data-safety document. The checks do not claim atomic protection
+against an adversary changing a path within the final filesystem call interval.
+
+The native Cocoa probe used `QT_SCALE_FACTOR=1.25` on a screen with 1176×738
+available logical pixels, `devicePixelRatio=2.5`, and `.AppleSystemUIFont` at
+28.6 points and 150% stretch. Before the final adjustment, standalone Historical
+data at 600 pixels had 43 pixels of horizontal scroll due to the full import
+button label. Its visible text is now shorter while tooltip and accessible name
+retain the original meaning. The compact navigation similarly uses a short
+visible label and the original full accessible name/tooltip. History's actions
+use vertical rows; History and Historical data have no page-level horizontal
+scroll under those metrics. The final native probe exited 0: the main window was
+800×600, History/Templates/Historical data inside it had horizontal scroll 0
+and vertical ranges 607/146/548, standalone History at 600×500 had horizontal
+scroll 0 and vertical range 679, standalone Templates at 620×500 had horizontal
+scroll 0 and vertical range 288, and standalone Historical data at 600×500 had
+horizontal scroll 0. It observed all 11 destination identities, unchanged
+unsaved price input after navigation, result-widget identity, and keyboard focus
+moving from the compact menu to History on Tab. A final native rerun exited 0
+and brought all 11 History, three Templates, and three Historical data actions
+into their viewports by vertical scrolling. Offscreen navigation tests exercised
+the keyboard route and preservation of unsaved inputs. The historical CSV combo
+now exposes full index, tenor, source name, and SHA-256 in the item and current
+control tooltips; a long synthetic name regression passed.
+
+Focused offscreen data/GUI/navigation/report checks exited 0 with 46 passed and
+three Windows-only skips. The final focused backup/GUI check exited 0 with 26
+passed and one Windows-only skip. The final complete locked Qt-offscreen suite
+exited 0 with **480 passed, three Windows-only skips in 64.63 s**. The final
+`ruff check .codex/hooks src tests` exited 0, `ruff format --check` exited 0
+with 114 files formatted, `mypy .codex/hooks src/loansim tests` exited 0 with
+107 source files, and `uv lock --check --offline` exited 0 with 25 packages.
+Package import exited 0; explicit Qt-offscreen startup exited 0 with 11 pages
+visible. An initial build using a fresh temporary uv cache failed because
+offline `hatchling` was absent there. The final `uv build --offline --out-dir
+/private/tmp/loansim-remediation-final2-build-20261220` using the existing cache
+exited 0 and produced wheel and sdist. Archive inspection exited 0:
+`ARCHIVES_OK 67 175 required 8 sensitive 0`, including both new data modules,
+changed GUI modules, NotoSans-Regular.ttf, and OFL.txt, with no SQLite, CSV,
+PDF, or XLSX files. A temporary POSIX probe with parent mode 0755 and umask 022
+exited 0 and found mode 0600 for new/existing databases, an active rollback
+journal, export, and backup, and 0700 for staging. Real SQLite tests also covered
+the complete manual-copy record categories, existing-destination refusal,
+corrupt/foreign/newer/damaged file refusal, interrupted copy cleanup,
+confirmation order, restore safety copy, failed replacement, worker guard,
+GUI closure, and refusal for `-journal`, `-wal`, and `-shm` sidecars.
+
+The native Cocoa invocation initially failed in the sandbox with exit 139 due
+to macOS GUI service access; its approved rerun exited 0. No real Windows
+filesystem or Windows UI was available in this session. Thus owner SID, DACL,
+Windows journal inheritance, configured-root preservation, and native Windows
+migration behavior remain **UNVERIFIED** despite the cross-platform migration
+tests and three Windows-only skipped tests. There is no new delivery commit or
+hosted exact-SHA Ubuntu/macOS/Windows gate. No staging, commit, push, branch,
+PR, or publication was performed.
+
+## 2026-12-21 — Restore snapshot binding follow-up
+
+The owner asked for the remaining necessary local corrections. The checkout
+still started at `c4601071d67578480f35e271d5e79a4c4d28accc` on `master`
+with upstream `origin/master`, an empty index, and the previous unstaged and
+untracked remediation work preserved. A new real-SQLite regression first failed:
+while restoring a selected valid copy, a test temporarily replaced its path with
+a symlink to another valid copy only during SQLite's online backup. The old
+source SHA-256 comparison saw the original path again afterward and accepted a
+replacement from the other database. This reproduced a data-integrity defect.
+
+The restore validation fingerprint now combines SHA-256 of the selected file
+with SHA-256 of the consistent SQLite snapshot before any disposable migration.
+The replacement worker computes the same pair and refuses a mismatch before
+creating the current database's safety copy. The demonstrated path-swap test
+then passed with the live database unchanged and no new safety copy. A second
+real-SQLite test kept a source connection open with committed WAL data and
+confirmed that validation and restore still include those committed records.
+The selected source, WAL support, schema, and GUI confirmation policy did not
+change. The checks are not an atomic filesystem lock against an adversary who
+coordinates repeated path switches during both snapshots; the local-data-safety
+document states this boundary.
+
+Focused data and GUI backup tests exited **0: 28 passed, one Windows-only skip**.
+The complete locked Qt-offscreen suite exited **0: 482 passed, three Windows-only
+skips in 65.55 s**. Ruff lint exited 0; format check exited 0 with 114 files
+already formatted; mypy exited 0 with 107 source files; `uv lock --check
+--offline` exited 0 with 25 packages; package import and explicit offscreen
+startup exited 0 with 11 pages visible. `uv build --offline --out-dir
+/private/tmp/loansim-remediation-20261221-build` exited 0 using the existing
+cache and produced wheel and sdist. Archive inspection exited 0 with
+`ARCHIVES_OK 67 175 required 8 sensitive 0`, including both data modules, changed
+GUI modules, NotoSans-Regular.ttf, and OFL.txt and excluding SQLite, CSV, PDF,
+and XLSX files. The status document now distinguishes current local evidence
+from the older published Windows-failed run.
+
+No real Windows filesystem or native Windows UI was available, so owner SID,
+DACL, inherited journal ACL, Windows legacy migration, and native UI assertions
+remain unverified. No new delivery commit or hosted exact-SHA three-system gate
+exists. No staging, commit, push, branch, PR, or publication was performed.
+
+## 2026-12-22 — Standalone restore-source and handle-pinning follow-up
+
+The 2026-12-21 source-digest repair above was intermediate. The owner then
+selected **standalone copies only** as restore sources, superseding the earlier
+active-WAL-source experiment. The previously approved rule still permits a
+regular selected file beneath a symlinked parent directory and rejects a
+selected file that is itself a symlink. Four real-SQLite tests first failed:
+validation/restore accepted active WAL or synthetic `-wal`/`-shm` sources, and
+the `-journal` case raised a SQLite error instead of policy refusal. The restore
+worker now rejects all three selected-source sidecars before SQLite opens any
+bytes, rechecks them before replacement, opens the selected regular file with
+no-follow where supported, verifies the open file's identity, and copies from
+that handle into private staging. SQLite only opens the staged copy. The
+selected source's bytes and SQLite snapshot are bound in the validation digest.
+Real-file and GUI regressions cover sidecar refusal before confirmation, a
+sidecar appearing after validation, a symlink swap between stat and open, and
+a path switched during SQLite copy. Focused backup/GUI tests exited **0: 34
+passed, one Windows-only skip**. A prior focused run exited 1 on one GUI test
+expectation because the existing Polish error says “Baza jest używana przez
+SQLite”; correcting the expectation yielded the passing run. No financial
+calculation, schema, or provider behavior changed.
+
+After the final source and test edits, `QT_QPA_PLATFORM=offscreen ... uv run
+--locked pytest -q -p no:cacheprovider` exited **0: 488 passed, three
+Windows-only skips in 68.22 s**. CI-scope Ruff lint exited 0 (“All checks
+passed!”), Ruff format exited 0 (“114 files already formatted”), mypy exited 0
+(107 source files), and `uv lock --check --offline` exited 0 (25 packages).
+An initial Ruff/mypy run found one test line and wrapper typing error; those
+were corrected before the final passing checks. Package import and offscreen
+startup exited 0 with all 11 pages. A separate POSIX probe in a temporary
+0755 parent with umask 022 exited 0: new and existing SQLite files, an active
+journal, PDF export, and backup were mode 0600; private staging was 0700;
+the configured parent remained 0755.
+
+`uv build --offline` initially exited 1 because the isolated temporary cache
+lacked hatchling. A networked build first exited 2 on sandbox DNS, then exited
+0 with approved escalation and produced wheel and sdist under
+`/private/tmp/loansim-remediation-20261222-build`. Archive inspection exited
+0 (`ARCHIVES_OK sdist=175 wheel=67 required=13 sensitive=0`): changed data,
+GUI, and reporting modules plus NotoSans-Regular.ttf and OFL.txt were present
+in both, and no SQLite, PDF, XLSX, CSV, local checklist, or private-data files
+were included.
+After the build dependency entered the temporary cache, a final
+`uv build --offline` and the same archive inspection both exited 0.
+
+A fresh native macOS Cocoa probe at `QT_SCALE_FACTOR=1.25` exited 0. Available
+screen geometry was 1176×738 logical pixels at device-pixel ratio 2.5. With
+`.AppleSystemUIFont` 28.6 pt at 150% stretch, requested and actual windows were
+800×600 through all 11 destinations; compact navigation was 237 pixels wide
+with full tooltip and accessible name. History and Historical data each had
+zero page-level horizontal scroll and vertical ranges 607 and 548; History
+actions were reached by vertical scrolling. Templates fit a 620-pixel view.
+Tab focus moved into the current page and unsaved form input survived navigation.
+The screenshot is temporary at `/private/tmp/loansim-native-ui-20261222.png`.
+Other existing pages can have horizontal scrolling at these extreme metrics;
+the approved correction specifically targets History and Historical data.
+Native Windows ACL, migration, journal, and UI checks remain **UNVERIFIED**
+without a real Windows filesystem. No delivery commit or hosted exact-SHA gate
+exists. No staging, commit, push, branch, PR, or publication was performed.
+
+## 2026-12-26 — Remediation delivery preparation
+
+The owner separately authorized a remediation commit and push. The checkout
+remained at `c4601071d67578480f35e271d5e79a4c4d28accc` on `master`
+tracking `origin/master`, with an empty index at review start. The delivery
+candidate contains the approved UI and local-data corrections. Audit prompt
+files and the earlier independent backlog update remain separate worktree
+material outside the proposed delivery manifest. The staging scope requires
+the owner's approval of the exact 24-file manifest under `AGENTS.md`.
+
+Fresh locked checks on macOS after the delivery-preparation documentation
+update: `QT_QPA_PLATFORM=offscreen ... uv run --locked pytest -q -p
+no:cacheprovider` exited **0: 488 passed, three Windows-only skips in 59.77 s**.
+CI-scope Ruff lint exited 0 (“All checks passed!”), Ruff format exited 0
+(114 files already formatted), mypy exited 0 (107 source files), `uv lock
+--check --offline` exited 0 (25 packages), and `git diff --check` exited 0.
+An explicit offscreen package import and startup probe exited 0 with all 11
+destinations. An earlier version of this temporary probe exited 0 but removed
+its temporary database while a worker still ran, producing a stderr exception;
+the corrected probe waits for worker completion and had no exception.
+
+The first `uv build --offline` exited 1 because the temporary cache lacked
+hatchling. A build with approved network escalation then exited 0 and produced
+wheel and sdist under `/private/tmp/loansim-delivery-20261226-build`. Archive
+inspection exited 0 (`ARCHIVES_OK sdist=175 wheel=67 required=13 sensitive=0`):
+the changed data, GUI, and reporting modules, NotoSans-Regular.ttf, and OFL.txt
+are present in both archives; SQLite, CSV, PDF, XLSX, local checklist, and
+private-data files are absent. These are local preparation results, not native
+Windows evidence or an exact-SHA hosted gate.
+
+The first local sdist also picked up two untracked audit prompts from the
+working directory, even though neither belongs to the proposed commit. A
+temporary candidate tree was therefore assembled from `git archive HEAD` plus
+only the reviewed 24-file manifest, without deleting or staging the prompts.
+Its offline build exited 0; inspection of the resulting wheel and sdist exited
+0 (`ARCHIVES_OK sdist=173 wheel=67 required=13 sensitive=0`). Both archives
+contain the changed modules, font, and license; neither contains the two
+untracked prompts or any SQLite, CSV, PDF, XLSX, or private-data files.
+The owner then approved staging only this exact 24-file manifest. A clean
+`uv sync --locked --dev` in `/private/tmp` exited 0 for that candidate. Its
+full Qt-offscreen suite exited **0: 488 passed, three Windows-only skips in
+65.19 s**. CI-scope Ruff lint and format, mypy (107 files), and offline lock
+check each exited 0. No native Windows evidence is implied by these macOS
+checks; the hosted gate must be inspected for the exact delivered SHA.

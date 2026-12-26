@@ -172,9 +172,9 @@ def test_invalid_price_is_identified_at_field() -> None:
     assert price is not None
     price.setText("abc")
     assert not form.calculate_button.isEnabled()
-    assert "price" in form.error_text
+    assert form.error_text == "Nieprawidłowa liczba: Cena (PLN)"
     assert "red" in price.styleSheet()
-    assert price.accessibleDescription()
+    assert price.accessibleDescription() == form.error_text
 
 
 def test_core_validation_message_is_polish_and_attached_to_field() -> None:
@@ -200,9 +200,13 @@ def test_invalid_name_and_color_block_calculation() -> None:
         field.setText(value)
     form.name.clear()
     assert not form.calculate_button.isEnabled()
+    assert form.error_text == "Nazwa: podaj nazwę scenariusza"
+    assert form.name.accessibleDescription() == form.error_text
     form.name.setText("Home")
     form.color.setText("bad")
     assert not form.calculate_button.isEnabled()
+    assert form.error_text == "Kolor (#RRGGBB): wpisz kolor w formacie #RRGGBB"
+    assert form.color.accessibleDescription() == form.error_text
 
 
 def test_form_supports_keyboard_navigation() -> None:
@@ -278,7 +282,7 @@ def test_invalid_input_clears_stale_derived_value_and_identifies_date() -> None:
     form.fields["nominal_annual"].setText("0.12")
     form.fields["start_date"].setText("not-a-date")
     assert not form.calculate_button.isEnabled()
-    assert "dat" in form.error_text.lower()
+    assert form.error_text.startswith("Data rozpoczęcia (RRRR-MM-DD):")
     assert "red" in form.fields["start_date"].styleSheet()
     assert form.fields["start_date"].accessibleDescription()
 
@@ -300,7 +304,8 @@ def test_extra_and_charge_after_term_are_rejected_before_calculation() -> None:
     extra_amount.setText("10.00")
     extra_period.setText("3")
     assert not form.calculate_button.isEnabled()
-    assert "nadpłat" in form.error_text.lower()
+    assert form.error_text.startswith("Nadpłaty jednorazowe:")
+    assert form.one_time.accessibleDescription() == form.error_text
 
     form.one_time.selectRow(0)
     form.remove_extra_row()
@@ -309,7 +314,26 @@ def test_extra_and_charge_after_term_are_rejected_before_calculation() -> None:
     assert charge_period is not None
     charge_period.setText("3")
     assert not form.calculate_button.isEnabled()
-    assert "koszt" in form.error_text.lower()
+    assert form.error_text.startswith("Koszty dodatkowe:")
+    assert form.charges.accessibleDescription() == form.error_text
+
+
+def test_invalid_table_amount_uses_visible_polish_table_label() -> None:
+    _app()
+    form = ScenarioForm()
+    for key, value in (
+        ("price", "1200.00"),
+        ("down_payment", "200.00"),
+        ("nominal_annual", "0.12"),
+    ):
+        form.fields[key].setText(value)
+    form.add_extra_row()
+    amount = form.one_time.item(0, 1)
+    assert amount is not None
+    amount.setText("abc")
+    assert form.error_text == "Nieprawidłowa liczba: Nadpłaty jednorazowe: nadpłata"
+    assert not form.calculate_button.isEnabled()
+    assert form.one_time.accessibleDescription() == form.error_text
 
 
 def test_reopened_form_displays_stored_derivation_until_user_edits() -> None:

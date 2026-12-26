@@ -55,6 +55,10 @@ _PROPERTY_KEYS = ("price", "down_payment", "purchase_loan", "down_fraction", "lt
 _RATE_KEYS = ("nominal_annual", "index_annual", "margin")
 
 
+def _field_label(key: str) -> str:
+    return tr("entered_annuity") if key == "mandatory_installment" else tr(key)
+
+
 def _number(text: str, name: str, *, required: bool = True) -> Decimal | None:
     if not text.strip():
         if required:
@@ -287,7 +291,7 @@ class ScenarioForm(QWidget):
 
     def _entered(self, key: str) -> Decimal | None:
         return (
-            _number(self.fields[key].text(), key, required=False)
+            _number(self.fields[key].text(), _field_label(key), required=False)
             if self.locks[key].isChecked()
             else None
         )
@@ -445,6 +449,8 @@ class ScenarioForm(QWidget):
         for key in (*self.fields, "rate_path", "one_time", "charges"):
             if message.startswith(f"{key}:") or key in message:
                 return key
+            if _field_label(key).lower() in message.lower():
+                return key
         aliases = {
             "purchase_loan": "kwota kredytu",
             "term_months": "okres kredytu",
@@ -478,8 +484,10 @@ class ScenarioForm(QWidget):
     ) -> tuple[RateObservation, ...]:
         observations: list[RateObservation] = []
         for row in range(self.rate_path.rowCount()):
-            period = _integer(_table_text(self.rate_path, row, 0), "rate_path: okres indeksu")
-            index = _number(_table_text(self.rate_path, row, 1), "rate_path: indeks")
+            period = _integer(
+                _table_text(self.rate_path, row, 0), f"{tr('rate_path')}: okres indeksu"
+            )
+            index = _number(_table_text(self.rate_path, row, 1), f"{tr('rate_path')}: indeks")
             assert index is not None
             kind_text = _table_text(self.rate_path, row, 2) or "hypothetical"
             if kind_text not in ("historical", "hypothetical"):
@@ -496,8 +504,12 @@ class ScenarioForm(QWidget):
                     index,
                     kind,
                     source,
-                    observed_on=_date(observed, "rate_path") if observed else None,
-                    published_on=_date(published, "rate_path") if published else None,
+                    observed_on=_date(observed, f"{tr('rate_path')}: obserwacja")
+                    if observed
+                    else None,
+                    published_on=_date(published, f"{tr('rate_path')}: publikacja")
+                    if published
+                    else None,
                 )
             )
         if not any(point.period == first_period for point in observations):
@@ -537,7 +549,7 @@ class ScenarioForm(QWidget):
         terms = LoanTerms(
             loan,
             term,
-            start_date_override or _date(self.fields["start_date"].text(), "start_date"),
+            start_date_override or _date(self.fields["start_date"].text(), tr("start_date")),
             InstallmentType(self.installment_type.currentData()),
             property_price=price,
             down_payment=down,
@@ -581,7 +593,7 @@ class ScenarioForm(QWidget):
                         self.fields["index_name"].text().strip(),
                         margin,
                         self._rate_observations(first, index),
-                        _date(self.fields["as_of_date"].text(), "as_of_date"),
+                        _date(self.fields["as_of_date"].text(), tr("as_of_date")),
                     )
                     if fixed_months:
                         assert nominal is not None
@@ -593,11 +605,14 @@ class ScenarioForm(QWidget):
         assert regular is not None
         extras = []
         for row in range(self.one_time.rowCount()):
-            amount = _number(_table_text(self.one_time, row, 1), "one_time: nadpłata")
+            amount = _number(_table_text(self.one_time, row, 1), f"{tr('one_time')}: nadpłata")
             assert amount is not None
             extras.append(
                 ExtraPayment(
-                    _integer(_table_text(self.one_time, row, 0), "one_time: okres nadpłaty"),
+                    _integer(
+                        _table_text(self.one_time, row, 0),
+                        f"{tr('one_time')}: okres nadpłaty",
+                    ),
                     amount,
                 )
             )
@@ -618,14 +633,14 @@ class ScenarioForm(QWidget):
     def _parse_charges(self) -> tuple[Charge, ...]:
         charges = []
         for row in range(self.charges.rowCount()):
-            amount = _number(_table_text(self.charges, row, 1), "charges: koszt")
+            amount = _number(_table_text(self.charges, row, 1), f"{tr('charges')}: koszt")
             assert amount is not None
             category = ChargeCategory(_table_text(self.charges, row, 2))
             cadence = ChargeCadence(_table_text(self.charges, row, 3))
             funding = ChargeFunding(_table_text(self.charges, row, 4))
             payee = ChargePayee(_table_text(self.charges, row, 5))
             due = _nonnegative_integer(
-                _table_text(self.charges, row, 6) or "0", "charges: okres kosztu"
+                _table_text(self.charges, row, 6) or "0", f"{tr('charges')}: okres kosztu"
             )
             last_text = _table_text(self.charges, row, 7)
             charges.append(
@@ -636,7 +651,7 @@ class ScenarioForm(QWidget):
                     funding,
                     payee,
                     due,
-                    _integer(last_text, "charges: koniec kosztu") if last_text else None,
+                    _integer(last_text, f"{tr('charges')}: koniec kosztu") if last_text else None,
                     _table_text(self.charges, row, 0),
                 )
             )
@@ -828,7 +843,11 @@ class ScenarioForm(QWidget):
                 raw_value = stored.get("value")
                 if raw_value is not None and not isinstance(raw_value, str):
                     raise ValueError(tr("invalid_saved_derived"))
-                value = _number(raw_value, key, required=False) if raw_value is not None else None
+                value = (
+                    _number(raw_value, _field_label(key), required=False)
+                    if raw_value is not None
+                    else None
+                )
                 raw_origin = stored.get("origin")
                 if raw_origin not in ("entered", "derived", "missing"):
                     raise ValueError(tr("invalid_saved_origin"))

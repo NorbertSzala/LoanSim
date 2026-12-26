@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 
-from PySide6.QtCore import QPointF, Qt
+from PySide6.QtCore import QPointF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -76,6 +76,12 @@ class BalanceChart(QWidget):
         self.table.setHorizontalHeaderLabels(tr_list("balance_headers"))
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setStretchLastSection(True)
+        balance_heading = self.table.horizontalHeaderItem(1)
+        assert balance_heading is not None
+        header = self.table.horizontalHeader()
+        balance_heading.setSizeHint(
+            QSize(header.fontMetrics().horizontalAdvance(balance_heading.text()) + 16, 0)
+        )
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setAccessibleName(tr("balance_table_name"))
         self.pages.addTab(self.table, tr("balance_data_tab"))

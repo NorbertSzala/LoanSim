@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import cast
 
 from PySide6.QtCore import QPoint
+from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from loansim.gui.historical_view import HistoricalView
@@ -109,6 +110,10 @@ def test_large_text_keeps_eleven_destinations_reachable_at_800_by_600(tmp_path: 
             window.tabs.setCurrentIndex(index)
             app.processEvents()
             assert window.width() <= 800, window.tabs.tabText(index)
+            if index in (2, 4):
+                page = window.tabs.widget(index)
+                assert isinstance(page, QScrollArea)
+                assert page.horizontalScrollBar().maximum() == 0
             assert window.navigation.item_for_index(index).text(0) == window.tabs.tabText(index)
         window.resize(1100, 800)
         app.processEvents()
@@ -143,4 +148,107 @@ def test_template_actions_fit_with_enlarged_text() -> None:
     finally:
         if view is not None:
             view.close()
+        app.setFont(original_font)
+
+
+def test_wide_font_metrics_keep_pages_within_compact_window(tmp_path: Path) -> None:
+    app = cast(QApplication, QApplication.instance() or QApplication([]))
+    original_font = app.font()
+    wide_font = QFont(original_font)
+    wide_font.setPointSizeF(wide_font.pointSizeF() * 2.2)
+    wide_font.setStretch(150)
+    app.setFont(wide_font)
+    window = None
+    templates = None
+    try:
+        window = LoanSimWindow(tmp_path / "wide_font.sqlite3")
+        window.resize(800, 600)
+        window.show()
+        app.processEvents()
+        assert window.width() <= 800
+        for index in range(window.tabs.count()):
+            window.tabs.setCurrentIndex(index)
+            app.processEvents()
+            assert window.width() <= 800, window.tabs.tabText(index)
+            if index in (2, 4):
+                page = window.tabs.widget(index)
+                assert isinstance(page, QScrollArea)
+                assert page.horizontalScrollBar().maximum() == 0
+        templates = TemplateView()
+        templates.resize(620, 500)
+        templates.show()
+        app.processEvents()
+        assert templates.width() <= 620
+        for button in (templates.apply_button, templates.rename_button, templates.delete_button):
+            assert button.isVisibleTo(templates)
+            assert button.x() + button.width() <= templates.width()
+    finally:
+        if templates is not None:
+            templates.close()
+        if window is not None:
+            window.close()
+        app.setFont(original_font)
+
+
+def test_wide_font_compact_history_actions_reach_by_vertical_scroll(tmp_path: Path) -> None:
+    app = cast(QApplication, QApplication.instance() or QApplication([]))
+    original_font = app.font()
+    wide_font = QFont(original_font)
+    wide_font.setPointSizeF(wide_font.pointSizeF() * 2.2)
+    wide_font.setStretch(150)
+    app.setFont(wide_font)
+    history = None
+    historical = None
+    window = None
+    try:
+        window = LoanSimWindow(tmp_path / "history.sqlite3")
+        window.resize(800, 600)
+        window.show()
+        app.processEvents()
+        assert window.width() <= 800
+        assert window.compact_navigation.isVisibleTo(window)
+        assert window.compact_navigation.toolTip() == window.compact_navigation.accessibleName()
+        assert window.compact_navigation.width() < window.width()
+        history = window.history
+        history.resize(600, 500)
+        window.tabs.setCurrentWidget(history)
+        app.processEvents()
+        assert history.horizontalScrollBar().maximum() == 0
+        for action in (
+            history.open_button,
+            history.duplicate_button,
+            history.delete_button,
+            history.compare_button,
+            history.sensitivity_button,
+            history.time_value_button,
+            history.create_template_button,
+            history.set_group_button,
+            history.set_labels_button,
+            history.open_set_button,
+            history.delete_set_button,
+        ):
+            history.ensureWidgetVisible(action)
+            app.processEvents()
+            point = action.mapTo(history.viewport(), QPoint(0, 0))
+            assert 0 <= point.x() and point.x() + action.width() <= history.viewport().width()
+            assert 0 <= point.y() and point.y() + action.height() <= history.viewport().height()
+        historical = HistoricalView()
+        historical.resize(600, 500)
+        historical.show()
+        app.processEvents()
+        assert historical.horizontalScrollBar().maximum() == 0
+        for action in (historical.import_button, historical.delete_button, historical.run_button):
+            historical.ensureWidgetVisible(action)
+            app.processEvents()
+            point = action.mapTo(historical.viewport(), QPoint(0, 0))
+            assert 0 <= point.x() and point.x() + action.width() <= historical.viewport().width()
+        assert (
+            window.template_view.apply_button.accessibleName()
+            == window.template_view.apply_button.toolTip()
+        )
+    finally:
+        if historical is not None:
+            historical.close()
+        if window is not None:
+            window.close()
         app.setFont(original_font)

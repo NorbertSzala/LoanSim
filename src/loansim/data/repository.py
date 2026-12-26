@@ -25,6 +25,7 @@ from loansim.data.codec import (
     encode_snapshot,
     encode_template_inputs,
 )
+from loansim.data.file_security import create_private_file
 from loansim.providers.csv_provider import load_csv_bytes
 from loansim.providers.models import RateSeries
 from loansim.providers.monthly import MonthlyRatePath, select_monthly_path
@@ -153,6 +154,8 @@ class ScenarioRepository:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        create_private_file(self.path)
         self._migrate()
 
     def _connect(self) -> sqlite3.Connection:

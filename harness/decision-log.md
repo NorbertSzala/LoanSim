@@ -270,3 +270,37 @@ The owner explicitly issued `harness/context/ui-redesign-agent-prompt.md` as the
 | --- | --- | --- | --- | --- |
 | 2026-12-17 | Use a grouped left navigation panel for the eleven existing destinations. | Four top workspaces preserve content width but add a second click for some views; a task home helps first use but adds return trips for analysts. The grouped panel keeps destinations directly visible while consuming horizontal width. | “A — lewy panel z grupami” in response to three reviewable maps in this task. | Desktop navigation. |
 | 2026-12-17 | Target an 800×600 native window, including a usable compact presentation. | A 1024×768 native minimum would provide more room but exclude smaller displays and windows; the selected target requires responsive layout and scaling checks. | “800×600 także natywnie (rekomendowane)” in this task. | Desktop layout and validation. |
+
+## 2026-12-19 — Local remediation and data-safety decisions
+
+These owner replies authorize local implementation and verification only. They do
+not authorize Git staging, commit, push, or a new phase. The Windows SQLite
+journal's inherited directory ACL prompted a further owner decision for a
+custom data directory, recorded below.
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-19 | Work on both existing UI/Windows-test remediation and local-data safety. | Either scope alone would leave the other audit finding open. | “Oba zakresy” in response to the scope question. | Existing UI corrections and local file/recovery policy. |
+| 2026-12-19 | Use private local files and manual database copy/restore without application encryption. | OS-default permissions leave a database in a permissive directory exposed; application encryption introduces password, key-recovery, and migration policy. | “B — prywatne pliki i ręczna kopia/przywracanie (rekomendowane)”. | SQLite, report exports, desktop recovery workflow. |
+| 2026-12-19 | Tighten new and existing databases and set an owner-only file ACL on Windows. | Protecting only new databases leaves historical files exposed; Windows `chmod` does not replace a DACL. | “Zaostrzyć dostęp do nowych i istniejących baz; na Windows ustawiać ACL właściciela (rekomendowane)”. | Database opening and private-file handling. |
+| 2026-12-19 | Check a selected copy, require explicit replacement confirmation, and retain the prior database as a safety copy. | Direct overwrite could lose live data on a bad source or replacement failure; refusing all restore would leave recovery manual. | “Sprawdzić kopię, potwierdzić zastąpienie, zachować starą bazę jako kopię awaryjną (rekomendowane)”. | SQLite backup/restore and GUI confirmation. |
+| 2026-12-19 | Keep the active Windows SQLite database and its journal in an owner-only application subdirectory, safely migrate an existing root database, and retain its original as a safety copy. | Tightening the entire configured root could change access to unrelated files; restricting only the main database could expose journal data through inherited directory ACLs. | “Użyć prywatnego podkatalogu i bezpiecznie przenieść istniejącą bazę (rekomendowane)”. | Windows default/custom data locations, migration, ACL and recovery tests. |
+
+## 2026-12-20 — Restore-source parent links
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-20 | Reject a selected restore file that is a symlink; permit a regular file reached through a symlinked parent directory. | Rejecting every linked parent would also reject ordinary user-chosen directory aliases; permitting a linked selected file would bypass the documented restore-source rule. | “Dopuszczać katalogi nadrzędne będące dowiązaniami (Recommended)” in this remediation task. | Manual restore source validation and documentation. |
+
+## 2026-12-22 — Standalone restore sources
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-22 | Accept only a standalone SQLite copy as a manual restore source; refuse a selected source with a `-journal`, `-wal`, or `-shm` sidecar. | An active source can have committed WAL state absent from its main file. Pinning only the main file would silently lose that state; accepting an active database would require a separately designed atomic way to bind SQLite to the selected source. | “Tylko samodzielna kopia (Recommended)” in this remediation task. | Manual restore validation, source snapshot, GUI refusal, and recovery documentation. |
+
+## 2026-12-26 — Remediation delivery authorization
+
+| Date | Decision | Alternatives and consequence | Owner approval | Affected area |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | Prepare a reviewed remediation commit and push it, with the exact-SHA three-system hosted gate checked afterward. | Leaving the verified work local would keep the earlier Windows-failed published SHA as the latest delivery; a commit without the exact-SHA gate cannot close delivery. Staging still requires the owner's exact-file approval under `AGENTS.md`. | “zajmij sie tym. masz zgode na commit i push”. | Reviewed UI and local-data remediation delivery. |
+| 2026-12-26 | Stage only the 24 reviewed remediation files: `docs/{architecture,local-data-safety,ui-specification}.md`, `harness/{build-log,decision-log,status}.md`, `src/loansim/data/{backup,file_security,repository}.py`, `src/loansim/gui/{chart,historical_view,history_view,main_window,scenario_form,strings,template_view}.py`, `src/loansim/reporting/file.py`, and `tests/{test_data_backup,test_file_security,test_gui_backup,test_gui_form,test_gui_historical,test_gui_small_window,test_reporting_file}.py`. Leave `PROMPTS.md` and `harness/context/` changes outside this commit. | Staging every worktree change would include separate audit/prompt material; omitting a remediation module or test would make the delivery incomplete. | “Tak, stage tylko 24 pliki” in response to the exact manifest. | Exact Git staging scope for this remediation delivery. |

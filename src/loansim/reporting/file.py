@@ -4,6 +4,8 @@ import os
 import tempfile
 from pathlib import Path
 
+from loansim.data.file_security import ensure_private_file
+
 
 def write_export(path: Path, payload: bytes, *, replace_existing: bool = False) -> None:
     """Write a complete payload beside its destination before publishing it.
@@ -18,6 +20,7 @@ def write_export(path: Path, payload: bytes, *, replace_existing: bool = False) 
     temporary = Path(temporary_name)
     try:
         with os.fdopen(descriptor, "wb") as stream:
+            ensure_private_file(temporary)
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())

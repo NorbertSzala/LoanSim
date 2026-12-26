@@ -13,6 +13,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 from loansim.core.amortization import simulate
 from loansim.core.rates import VariableRate
 from loansim.data.repository import ScenarioRepository
+from loansim.gui.historical_view import HistoricalView
 from loansim.gui.main_window import create_window
 from loansim.providers.monthly import select_monthly_path
 
@@ -38,6 +39,26 @@ def _source(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     return path
+
+
+def test_long_source_identity_and_full_hash_are_in_series_tooltip(tmp_path: Path) -> None:
+    app = QApplication.instance() or QApplication([])
+    long_name = "Synthetic source " + "Very long source name " * 24
+    raw = _source(tmp_path).read_text(encoding="utf-8").replace("Unverified user CSV", long_name)
+    series = ScenarioRepository(tmp_path / "history.sqlite3").import_rate_series(raw.encode())
+    view = HistoricalView()
+    view.resize(580, 500)
+    view.show()
+    view.set_series((series,))
+    app.processEvents()
+    tooltip = view.series_combo.toolTip()
+    assert series.index_name in tooltip
+    assert series.tenor in tooltip
+    assert series.source_name in tooltip
+    assert series.content_sha256 in tooltip
+    assert view.series_combo.itemData(0, Qt.ItemDataRole.ToolTipRole) == tooltip
+    assert view.horizontalScrollBar().maximum() == 0
+    view.close()
 
 
 def test_import_run_save_reopen_and_guard_linked_version(
