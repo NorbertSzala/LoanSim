@@ -1078,3 +1078,43 @@ complete Qt-offscreen suite exited **0: 488 passed, four Windows-only skips in
 70.31 s**; Ruff lint and format, mypy (107 files), and offline lock check each
 exited 0. At this check, the follow-up was unstaged pending the owner's
 exact-file staging approval and a real Windows CI result.
+
+## 2026-12-26 — Windows backup synchronization follow-up
+
+The owner approved exact staging, commit, and push of the eight-file Windows
+ownership correction. Commit `50958cc620674a908f778418ba27434e9a23dab7`
+was pushed to `origin/master`. Its exact-SHA [run `51968461901`](https://github.com/NorbertSzala/LoanSim/actions/runs/51968461901)
+passed all required Ubuntu steps. The new Windows preflight checked out that
+SHA and reported **1 failed, 5 passed, one skipped in 1.96 s**. Its traceback
+pinpointed `backup._sync_file()` calling `os.fsync` on an `rb` descriptor:
+Windows raised `OSError: [Errno 9] Bad file descriptor` while syncing a
+private temporary SQLite copy. The test had already verified a new private
+database and directory, so the owner-SID correction passed those checks.
+The full Windows suite and later CI steps were skipped. macOS was still queued
+at this observation; a later job check found it cancelled without a runner.
+The hosted gate is **not met**.
+
+The local correction opens only the application-owned temporary copy as `r+b`
+for `os.fsync`; it does not write or change its contents. A new real-file
+regression checks that the descriptor accepts a zero-byte write and that the
+file bytes remain unchanged. Two focused tests exited **0: 2 passed**.
+The first full locked offscreen run exited **0: 489 passed, four Windows-only
+skips in 60.82 s**. Ruff lint/format and offline lock check exited 0;
+mypy initially exited 1 because the test accessed `backup_module.os`, which
+is not an explicit module export. The test now patches the same `os` module
+directly. Focused security/backup/export tests then exited **0: 35 passed,
+three Windows-only skips in 0.71 s**; Ruff lint/format and mypy (107 files)
+exited 0, as did `git diff --check`. No Windows pass is inferred from local
+macOS checks.
+
+A clean temporary candidate assembled from `git archive HEAD` plus exactly
+these four files built offline with exit 0. Archive inspection exited 0:
+`sdist=173`, `wheel=67`, all changed data code and the bundled Noto Sans font
+and OFL license byte-identical in both, the new test in the sdist, and no
+SQLite, CSV, PDF, XLSX, ignored checklist, or untracked audit prompt. The
+tracked baseline `PROMPTS.md` in the sdist matched `HEAD`. Offline locked
+environment sync exited 0. The clean candidate's full Qt-offscreen suite
+exited **0: 489 passed, four Windows-only skips in 66.58 s**; Ruff lint and
+format, mypy (107 files), offline lock, import, and the two startup tests all
+exited 0. The next required evidence is a real Windows run for a published
+candidate; the existing failed runs cannot establish it.

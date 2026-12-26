@@ -24,7 +24,8 @@ def _read_only(path: Path) -> sqlite3.Connection:
 
 
 def _sync_file(path: Path) -> None:
-    with path.open("rb") as stream:
+    # Windows _commit, used by os.fsync, requires a writable descriptor.
+    with path.open("r+b") as stream:
         os.fsync(stream.fileno())
 
 

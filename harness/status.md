@@ -10,6 +10,13 @@ limit; macOS was cancelled before acquisition of a runner. The three-system
 delivery gate is not satisfied. A Windows ownership correction is under
 verification; check Git and the current CI run before using this status.
 
+That correction was delivered as `50958cc620674a908f778418ba27434e9a23dab7`.
+Its [run `51968461901`](https://github.com/NorbertSzala/LoanSim/actions/runs/51968461901)
+passed Ubuntu, while the new Windows preflight stopped at a writable-descriptor
+error in SQLite backup synchronization. macOS was cancelled without a runner.
+A local four-file correction is under review at this observation; no
+three-system gate is claimed for it.
+
 | Item | State |
 | --- | --- |
 | Current authorization | Phase 7 templates and time-value analyses were authorized and delivered in the exact commits and gates below. On 2026-12-19 the owner separately authorized local remediation of the existing UI and the private-file/manual-recovery policy, including a dedicated Windows data subdirectory and safe legacy migration. The first remediation delivery is published but its hosted gate failed; check current Git and CI for the Windows follow-up. Six other §36 candidates are explicitly deferred. Any staging, commit, or push requires a separate owner instruction. Automatic external retrieval still requires separately verified rights/access and a separate decision. |

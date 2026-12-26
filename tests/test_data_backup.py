@@ -22,6 +22,23 @@ from test_data_codec import sample_snapshot
 from test_data_repository import _HISTORICAL_RATE_CSV
 
 
+def test_sync_file_uses_writable_descriptor_without_changing_bytes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    candidate = tmp_path / "candidate.sqlite3"
+    original_bytes = b"synthetic SQLite copy"
+    candidate.write_bytes(original_bytes)
+    original_fsync = os.fsync
+
+    def require_writable(descriptor: int) -> None:
+        assert os.write(descriptor, b"") == 0
+        original_fsync(descriptor)
+
+    monkeypatch.setattr(os, "fsync", require_writable)
+    backup_module._sync_file(candidate)
+    assert candidate.read_bytes() == original_bytes
+
+
 def test_backup_restore_round_trip_retains_previous_database(tmp_path: Path) -> None:
     db = tmp_path / "history.sqlite3"
     repo = ScenarioRepository(db)
