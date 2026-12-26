@@ -1019,3 +1019,62 @@ full Qt-offscreen suite exited **0: 488 passed, three Windows-only skips in
 65.19 s**. CI-scope Ruff lint and format, mypy (107 files), and offline lock
 check each exited 0. No native Windows evidence is implied by these macOS
 checks; the hosted gate must be inspected for the exact delivered SHA.
+
+## 2026-12-26 — First hosted remediation run and Windows ownership follow-up
+
+The owner approved the 24-file manifest and separately ordered the commit and
+push. Commit `e29c363fb14a4f23228e83f143520766a603e907` was pushed to
+`origin/master`. Its exact-SHA [run `51959296552`](https://github.com/NorbertSzala/LoanSim/actions/runs/51959296552)
+passed every required Ubuntu step. The macOS job was cancelled without a runner;
+its check annotation says the hosted runner was not acquired after multiple
+attempts. The Windows job checked out the exact SHA and installed/imported the
+package, then the `pytest -q` output reached 29% before a series of failures
+starting with `tests/test_data_backup.py`; it timed out at 20 minutes without
+printing failure tracebacks. The exact-SHA three-system gate is **not met**.
+The connected GitHub job-log tool, unlike the unauthenticated public API,
+provided this Windows output. It does not identify a specific exception.
+
+The failure pattern points to Windows private-object initialization. Microsoft
+[documents](https://learn.microsoft.com/en-us/windows/win32/secauthz/owner-of-a-new-object)
+that a newly created object's default owner comes from the token's
+default-owner SID, which may be a group rather than the individual user. The
+previous code refused every owner SID unequal to the user SID, including an
+object it had just created. The local follow-up allows only freshly created
+LoanSim files and private directories to receive the actual user SID and a
+protected owner-only DACL; pre-existing foreign-owned objects are still
+refused. File, staging, export, and migration creation sites carry this
+distinction. The full CI test step is unchanged; an additional Windows
+private-file preflight runs focused ACL, backup, and export tests with
+`-x`, so any remaining Windows exception is reported before the 20-minute
+limit. This is a proposed correction until a real Windows run confirms it.
+
+The first local red test exited 1 because `ensure_private_directory` did not
+accept the creation context. After the change, focused file-security, backup,
+and export tests exited **0: 34 passed, three Windows-only skips in 0.87 s**.
+The complete locked macOS Qt-offscreen suite exited **0: 488 passed, four
+Windows-only skips in 63.93 s**. CI-scope Ruff lint and format exited 0
+(114 formatted files), mypy exited 0 (107 source files), and `uv lock --check
+--offline` exited 0 (25 packages). Real Windows owner, DACL, journal,
+migration, and native UI behavior remain unverified for this local follow-up.
+
+Package import exited 0 and the focused offscreen startup suite reported
+**2 passed**, exit 0. `git diff --check` exited 0. An offline build from a
+temporary `git archive HEAD` snapshot plus exactly the eight follow-up files
+exited 0 and produced a wheel and sdist outside the repository. An initial
+archive check exited 1 because it mistakenly treated the already tracked
+baseline `PROMPTS.md` as an accidental file. The corrected archive check
+exited 0 (`ARCHIVES_OK sdist=173 wheel=67 required=5 sensitive=0`): all three
+changed modules and the bundled Noto Sans font/OFL license match the working
+files byte-for-byte in both archives; no SQLite, CSV, PDF, XLSX, ignored
+checklist, or untracked audit prompt is included. The sdist's `PROMPTS.md`
+matches `HEAD`, not the owner's unstaged edit.
+
+After the status/log update, the same isolated candidate was rebuilt offline:
+wheel and sdist build exited 0, and archive inspection again exited 0 with
+`sdist=173`, `wheel=67`, five required byte-identical code/font/license files,
+and zero sensitive or untracked prompt files. An offline `uv sync --locked
+--dev` into a separate temporary environment exited 0. The clean candidate's
+complete Qt-offscreen suite exited **0: 488 passed, four Windows-only skips in
+70.31 s**; Ruff lint and format, mypy (107 files), and offline lock check each
+exited 0. At this check, the follow-up was unstaged pending the owner's
+exact-file staging approval and a real Windows CI result.

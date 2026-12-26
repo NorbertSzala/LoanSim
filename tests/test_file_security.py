@@ -3,16 +3,19 @@
 import os
 import sqlite3
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
 
+from loansim.data.backup import backup_database, prepare_private_database
 from loansim.data.file_security import (
     create_private_file,
     ensure_private_directory,
     ensure_private_file,
 )
 from loansim.data.repository import ScenarioRepository
+from loansim.reporting.file import write_export
 
 
 def test_new_and_existing_database_files_are_private(tmp_path: Path) -> None:
@@ -49,9 +52,11 @@ def test_private_file_rejects_directory(tmp_path: Path) -> None:
 def test_private_staging_directory_is_restricted(tmp_path: Path) -> None:
     stage = tmp_path / "stage"
     stage.mkdir(mode=0o755)
-    ensure_private_directory(stage)
+    ensure_private_directory(stage, newly_created=True)
     if os.name != "nt":
         assert stat.S_IMODE(stage.stat().st_mode) == 0o700
+    else:
+        _assert_windows_owner_ace(stage, protected=True)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows journal inherits directory ACL")
@@ -153,10 +158,29 @@ def test_windows_database_has_one_protected_owner_ace(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows ACL API")
+def test_windows_private_location_copy_and_export_preserve_root_acl(tmp_path: Path) -> None:
+    root_acl_before = subprocess.check_output(["icacls", str(tmp_path)], text=True)
+    db = prepare_private_database(tmp_path)
+    ScenarioRepository(db)
+    _assert_windows_owner_ace(db.parent, protected=True)
+    _assert_windows_owner_ace(db, protected=True)
+    ScenarioRepository(db)
+    _assert_windows_owner_ace(db, protected=True)
+
+    copy = tmp_path / "manual.sqlite3"
+    backup_database(db, copy)
+    _assert_windows_owner_ace(copy, protected=True)
+    report = tmp_path / "report.pdf"
+    write_export(report, b"synthetic report")
+    _assert_windows_owner_ace(report, protected=True)
+    assert subprocess.check_output(["icacls", str(tmp_path)], text=True) == root_acl_before
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows ACL API")
 def test_windows_private_directory_protects_sqlite_journal(tmp_path: Path) -> None:
     directory = tmp_path / "LoanSim-private"
     directory.mkdir()
-    ensure_private_directory(directory)
+    ensure_private_directory(directory, newly_created=True)
     db = directory / "history.sqlite3"
     ScenarioRepository(db)
     with sqlite3.connect(db) as connection:

@@ -33,6 +33,9 @@ jobs:
         run: uv sync --locked --dev
       - name: Import package
         run: uv run --locked python -c "import loansim; import loansim.gui.main_window"
+      - name: Windows private-file preflight
+        if: runner.os == 'Windows'
+        run: uv run --locked pytest -q -x tests/test_file_security.py tests/test_data_backup.py tests/test_reporting_file.py
       - name: Test
         run: uv run --locked pytest -q
       - name: Lint

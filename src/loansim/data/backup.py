@@ -102,7 +102,7 @@ def _snapshot_restore_source(source: Path, stage: Path) -> tuple[Path, os.stat_r
         with _open_restore_source(source) as (input_file, initial):
             with os.fdopen(descriptor, "wb") as output:
                 descriptor = -1
-                ensure_private_file(snapshot)
+                ensure_private_file(snapshot, newly_created=True)
                 shutil.copyfileobj(input_file, output)
                 output.flush()
                 os.fsync(output.fileno())
@@ -130,7 +130,7 @@ def _migration_marker(directory: Path, digest: str) -> None:
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "w", encoding="ascii") as stream:
-            ensure_private_file(temporary)
+            ensure_private_file(temporary, newly_created=True)
             stream.write(digest)
             stream.flush()
             os.fsync(stream.fileno())
@@ -158,7 +158,7 @@ def _check_database(path: Path) -> None:
 def _private_stage(prefix: str) -> Iterator[Path]:
     with tempfile.TemporaryDirectory(prefix=prefix) as name:
         directory = Path(name)
-        ensure_private_directory(directory)
+        ensure_private_directory(directory, newly_created=True)
         yield directory
 
 
@@ -167,7 +167,7 @@ def _temporary_copy(source: Path, directory: Path, prefix: str) -> Path:
     temporary = Path(name)
     os.close(descriptor)
     try:
-        ensure_private_file(temporary)
+        ensure_private_file(temporary, newly_created=True)
         with (
             closing(_read_only(source)) as source_db,
             closing(sqlite3.connect(temporary)) as target_db,
@@ -186,7 +186,7 @@ def _publish_copy(source: Path, target: Path, *, replace_existing: bool) -> None
     temporary = Path(name)
     try:
         with os.fdopen(descriptor, "wb") as output:
-            ensure_private_file(temporary)
+            ensure_private_file(temporary, newly_created=True)
             with source.open("rb") as input_file:
                 shutil.copyfileobj(input_file, output)
             output.flush()
@@ -277,8 +277,13 @@ def prepare_private_database(data_root: Path) -> Path:
     root = Path(data_root)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory = root / PRIVATE_DIR_NAME
-    directory.mkdir(mode=0o700, exist_ok=True)
-    ensure_private_directory(directory)
+    try:
+        directory.mkdir(mode=0o700)
+    except FileExistsError:
+        created_directory = False
+    else:
+        created_directory = True
+    ensure_private_directory(directory, newly_created=created_directory)
     active = directory / "history.sqlite3"
     legacy = root / "history.sqlite3"
     if not legacy.exists() and not legacy.is_symlink():

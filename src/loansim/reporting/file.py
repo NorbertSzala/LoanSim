@@ -20,7 +20,7 @@ def write_export(path: Path, payload: bytes, *, replace_existing: bool = False) 
     temporary = Path(temporary_name)
     try:
         with os.fdopen(descriptor, "wb") as stream:
-            ensure_private_file(temporary)
+            ensure_private_file(temporary, newly_created=True)
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())

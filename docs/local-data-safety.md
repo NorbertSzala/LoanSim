@@ -20,8 +20,11 @@ confirmation. Symlink database paths are rejected.
 
 On Windows, the application checks that a database or output file belongs to the
 current user, replaces its DACL with a protected full-access entry for that owner,
-and fails if the ACL cannot be applied. `os.chmod` does not provide equivalent
-Windows ACL protection. For the normal application location, including a custom
+and fails if the ACL cannot be applied. A file or private directory just created
+by LoanSim is assigned to the current user if the process token gave it a group
+as its default owner. An existing file or directory owned by someone else is
+refused rather than claimed. `os.chmod` does not provide equivalent Windows ACL
+protection. For the normal application location, including a custom
 `LOANSIM_DATA_DIR`, the active database is kept in an owner-only
 `LoanSim-private/` subdirectory. Its inherited ACL also protects SQLite's
 sibling transaction journal. The configured root directory itself is not
