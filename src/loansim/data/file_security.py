@@ -3,6 +3,7 @@
 import ctypes
 import os
 import stat
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
@@ -53,9 +54,10 @@ def create_private_file(path: Path) -> None:
 
 def _set_windows_owner_acl(path: Path, *, directory: bool, newly_created: bool) -> None:
     """Give an application-created object its user owner and owner-only DACL."""
-    win_dll = ctypes.WinDLL  # type: ignore[attr-defined]
-    win_error = ctypes.WinError  # type: ignore[attr-defined]
-    last_error = ctypes.get_last_error  # type: ignore[attr-defined]
+    assert sys.platform == "win32"
+    win_dll = ctypes.WinDLL
+    win_error = ctypes.WinError
+    last_error = ctypes.get_last_error
     kernel = win_dll("kernel32", use_last_error=True)
     security = win_dll("advapi32", use_last_error=True)
     kernel.GetCurrentProcess.restype = wintypes.HANDLE

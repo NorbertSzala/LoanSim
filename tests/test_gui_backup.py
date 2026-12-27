@@ -179,6 +179,13 @@ def test_source_changed_to_symlink_at_confirmation_is_refused(
 ) -> None:
     app = QApplication.instance() or QApplication([])
     db = tmp_path / "history.sqlite3"
+    link = tmp_path / "replacement-link"
+    try:
+        link.symlink_to(db)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows token cannot create a symlink")
+        raise
     window = create_window(db_path=db)
     window.show()
     _until(app, lambda: not window._tasks)
@@ -191,8 +198,7 @@ def test_source_changed_to_symlink_at_confirmation_is_refused(
 
     def switch_at_confirmation(*args: object) -> QMessageBox.StandardButton:
         questions.append(str(args[2]))
-        copy.unlink()
-        copy.symlink_to(db)
+        link.replace(copy)
         return QMessageBox.StandardButton.Yes
 
     monkeypatch.setattr(QMessageBox, "question", switch_at_confirmation)

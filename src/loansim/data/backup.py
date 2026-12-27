@@ -5,12 +5,13 @@ import os
 import shutil
 import sqlite3
 import stat
+import sys
 import tempfile
 from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import BinaryIO
+from typing import BinaryIO, NamedTuple
 from uuid import uuid4
 
 from loansim.data.file_security import ensure_private_directory, ensure_private_file
@@ -39,16 +40,63 @@ def _sync_directory(path: Path) -> None:
 
 
 def _file_digest(path: Path) -> str:
-    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-            digest.update(chunk)
+        return _stream_digest(stream)
+
+
+def _stream_digest(stream: BinaryIO) -> str:
+    digest = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        digest.update(chunk)
     return digest.hexdigest()
 
 
-def _restore_fingerprint(source_digest: str, snapshot_digest: str) -> str:
+class _FileState(NamedTuple):
+    device: int
+    inode: int
+    size: int
+    modified_ns: int
+    changed_ns: int
+
+
+def _file_state(info: os.stat_result, changed_ns: int) -> _FileState:
+    return _FileState(info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, changed_ns)
+
+
+def _handle_state(stream: BinaryIO) -> _FileState:
+    info = os.fstat(stream.fileno())
+    if sys.platform != "win32":
+        return _file_state(info, info.st_ctime_ns)
+
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+
+    # Windows Python versions differ on whether st_ctime represents creation or change.
+    class FileBasicInfo(ctypes.Structure):
+        _fields_ = [
+            ("creation_time", ctypes.c_longlong),
+            ("last_access_time", ctypes.c_longlong),
+            ("last_write_time", ctypes.c_longlong),
+            ("change_time", ctypes.c_longlong),
+            ("file_attributes", wintypes.DWORD),
+        ]
+
+    basic = FileBasicInfo()
+    query = ctypes.WinDLL("kernel32", use_last_error=True).GetFileInformationByHandleEx
+    query.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    query.restype = wintypes.BOOL
+    if not query(
+        msvcrt.get_osfhandle(stream.fileno()), 0, ctypes.byref(basic), ctypes.sizeof(basic)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return _file_state(info, basic.change_time * 100)
+
+
+def _restore_fingerprint(state: _FileState, source_digest: str, snapshot_digest: str) -> str:
     """Bind the selected bytes to the consistent SQLite snapshot being validated."""
-    return hashlib.sha256(f"{source_digest}:{snapshot_digest}".encode("ascii")).hexdigest()
+    value = f"{state.device}:{state.inode}:{source_digest}:{snapshot_digest}"
+    return hashlib.sha256(value.encode("ascii")).hexdigest()
 
 
 def _restore_source(path: Path) -> os.stat_result:
@@ -68,20 +116,14 @@ def _restore_source(path: Path) -> os.stat_result:
     return state
 
 
-def _same_file_state(first: os.stat_result, second: os.stat_result) -> bool:
-    return all(
-        getattr(first, field) == getattr(second, field)
-        for field in ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
-    )
-
-
-def _recheck_restore_source(path: Path, initial: os.stat_result, digest: str) -> None:
-    if not _same_file_state(initial, _restore_source(path)) or _file_digest(path) != digest:
-        raise ValueError("restore source changed after validation")
+def _recheck_restore_source(path: Path, initial: _FileState, digest: str) -> None:
+    with _open_restore_source(path) as (stream, current):
+        if initial != current or _stream_digest(stream) != digest:
+            raise ValueError("restore source changed after validation")
 
 
 @contextmanager
-def _open_restore_source(path: Path) -> Iterator[tuple[BinaryIO, os.stat_result]]:
+def _open_restore_source(path: Path) -> Iterator[tuple[BinaryIO, _FileState]]:
     """Pin a regular selected file before reading any bytes from it."""
     initial = _restore_source(path)
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
@@ -90,34 +132,35 @@ def _open_restore_source(path: Path) -> Iterator[tuple[BinaryIO, os.stat_result]
     except OSError as exc:
         raise ValueError("restore source changed after validation") from exc
     with os.fdopen(descriptor, "rb") as stream:
-        if not _same_file_state(initial, os.fstat(stream.fileno())):
+        opened = _handle_state(stream)
+        # Windows path and handle queries can report different ctimes for one file.
+        if (initial.st_dev, initial.st_ino) != (opened.device, opened.inode):
             raise ValueError("restore source changed after validation")
-        yield stream, initial
+        current = _restore_source(path)
+        if _file_state(initial, initial.st_ctime_ns) != _file_state(current, current.st_ctime_ns):
+            raise ValueError("restore source changed after validation")
+        yield stream, opened
+        if _handle_state(stream) != opened:
+            raise ValueError("restore source changed after validation")
 
 
-def _snapshot_restore_source(source: Path, stage: Path) -> tuple[Path, os.stat_result, str]:
+def _snapshot_restore_source(source: Path, stage: Path) -> tuple[Path, _FileState, str]:
     """Copy bytes from the pinned handle, never from a later path lookup."""
     descriptor, name = tempfile.mkstemp(prefix="source-", suffix=".sqlite3", dir=stage)
     snapshot = Path(name)
     try:
-        with _open_restore_source(source) as (input_file, initial):
-            with os.fdopen(descriptor, "wb") as output:
-                descriptor = -1
+        with os.fdopen(descriptor, "wb") as output:
+            with _open_restore_source(source) as (input_file, initial):
                 ensure_private_file(snapshot, newly_created=True)
                 shutil.copyfileobj(input_file, output)
                 output.flush()
                 os.fsync(output.fileno())
-            if not _same_file_state(initial, os.fstat(input_file.fileno())):
-                raise ValueError("restore source changed after validation")
         digest = _file_digest(snapshot)
         _recheck_restore_source(source, initial, digest)
         return snapshot, initial, digest
     except BaseException:
         snapshot.unlink(missing_ok=True)
         raise
-    finally:
-        if descriptor != -1:
-            os.close(descriptor)
 
 
 def _migration_marker(directory: Path, digest: str) -> None:
@@ -237,7 +280,7 @@ def validate_backup(source: Path) -> str:
         candidate_digest = _file_digest(candidate)
         _validate_snapshot(candidate)
         _recheck_restore_source(backup_path, initial, source_digest)
-    return _restore_fingerprint(source_digest, candidate_digest)
+    return _restore_fingerprint(initial, source_digest, candidate_digest)
 
 
 def restore_database(database: Path, source: Path, *, expected_digest: str | None = None) -> Path:
@@ -257,7 +300,7 @@ def restore_database(database: Path, source: Path, *, expected_digest: str | Non
         _validate_snapshot(replacement)
         _sync_file(replacement)
         _recheck_restore_source(backup_path, initial, source_digest)
-        actual_fingerprint = _restore_fingerprint(source_digest, replacement_digest)
+        actual_fingerprint = _restore_fingerprint(initial, source_digest, replacement_digest)
         if expected_digest is not None and actual_fingerprint != expected_digest:
             raise ValueError("restore source changed after validation")
         for suffix in ("-wal", "-shm", "-journal"):

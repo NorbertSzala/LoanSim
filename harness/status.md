@@ -1,6 +1,29 @@
 # Project status
 
-Updated: 2026-12-26 (remediation hosted follow-up).
+Updated: 2026-12-27 (independent Windows acceptance check).
+
+**Local acceptance: PASS with disclosed skips.** Eight unstaged files on
+`5111e4c`. Two native `uv run --locked loansim` processes verified save
+and reopen from History. See the independent Windows check in `build-log.md`.
+Formal acceptance awaits publication and three green exact-commit CI jobs.
+
+**Earlier remediation review.** That checkout started clean on `master` at
+`5111e4cb66a4c2ed338f9b5b3cec8d21c7a9a355`, tracking `origin/master`.
+The unpublished Windows fixes cover journal ACL assertions, restore identity,
+handle timestamps and cleanup. The focused preflight on Python 3.11 and 3.12
+passed 35 tests with seven skips each. The full Windows Qt-offscreen suite
+passed 488 tests with nine skips. Eight skips required symlink creation and
+one was POSIX-only. Separate real-link probes exercised GUI refusal before
+confirmation and after a path switch, successful restore through a linked
+parent, and byte preservation. The native Windows Qt backend passed 37 UI
+tests on a 1920 × 1032 logical desktop. An exposed 800 × 600 window kept
+all eleven pages at that size and all fourteen tested actions reachable.
+Ruff, mypy, offline lock, import/startup, build and archive inspection passed.
+Full commands, limitations and intermediate failures are in the build log.
+Hosted verification of this working tree remains pending.
+
+**Earlier delivery observations.** The following entries describe the evidence
+available at their respective delivery dates.
 
 The 24-file remediation was committed and pushed as
 `e29c363fb14a4f23228e83f143520766a603e907`. Its exact-SHA [run

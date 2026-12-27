@@ -1,9 +1,11 @@
 """Private local-file permissions and unsafe path rejection."""
 
+import csv
 import os
 import sqlite3
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -83,8 +85,9 @@ def _assert_windows_owner_ace(path: Path, *, protected: bool) -> None:
             ("bytes_free", wintypes.DWORD),
         ]
 
-    security = ctypes.WinDLL("advapi32", use_last_error=True)  # type: ignore[attr-defined]
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
+    assert sys.platform == "win32"
+    security = ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     owner = ctypes.c_void_p()
     dacl = ctypes.c_void_p()
     descriptor = ctypes.c_void_p()
@@ -108,8 +111,8 @@ def _assert_windows_owner_ace(path: Path, *, protected: bool) -> None:
     security.GetAclInformation.restype = wintypes.BOOL
     security.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
     security.GetAce.restype = wintypes.BOOL
-    security.EqualSid.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
-    security.EqualSid.restype = wintypes.BOOL
+    security.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    security.ConvertSidToStringSidW.restype = wintypes.BOOL
     security.GetSecurityDescriptorControl.argtypes = [
         ctypes.c_void_p,
         ctypes.POINTER(wintypes.WORD),
@@ -117,6 +120,16 @@ def _assert_windows_owner_ace(path: Path, *, protected: bool) -> None:
     ]
     security.GetSecurityDescriptorControl.restype = wintypes.BOOL
     kernel.LocalFree.argtypes = [ctypes.c_void_p]
+
+    def sid_text(pointer: ctypes.c_void_p) -> str:
+        value = wintypes.LPWSTR()
+        assert security.ConvertSidToStringSidW(pointer, ctypes.byref(value))
+        try:
+            assert value.value and value.value.startswith("S-1-")
+            return value.value
+        finally:
+            kernel.LocalFree(value)
+
     try:
         assert (
             security.GetNamedSecurityInfoW(
@@ -137,14 +150,27 @@ def _assert_windows_owner_ace(path: Path, *, protected: bool) -> None:
         ace = ctypes.c_void_p()
         assert security.GetAce(dacl, 0, ctypes.byref(ace))
         assert ace.value is not None
-        assert security.EqualSid(owner, ctypes.c_void_p(ace.value + 8))
+        user = next(
+            csv.reader(
+                subprocess.check_output(
+                    ["whoami", "/user", "/fo", "csv", "/nh"], text=True
+                ).splitlines()
+            )
+        )[1]
+        owner_sid = sid_text(owner)
+        if protected:
+            assert owner_sid == user
+        assert ctypes.c_ubyte.from_address(ace.value).value == 0  # ACCESS_ALLOWED_ACE_TYPE
+        flags = ctypes.c_ubyte.from_address(ace.value + 1).value
+        assert flags == (0x03 if path.is_dir() else 0) | (0 if protected else 0x10)
+        assert wintypes.DWORD.from_address(ace.value + 4).value == 0x001F01FF
+        assert sid_text(ctypes.c_void_p(ace.value + 8)) == user
         control = wintypes.WORD()
         revision = wintypes.DWORD()
         assert security.GetSecurityDescriptorControl(
             descriptor, ctypes.byref(control), ctypes.byref(revision)
         )
-        if protected:
-            assert control.value & 0x1000
+        assert bool(control.value & 0x1000) == protected
     finally:
         if descriptor.value:
             kernel.LocalFree(descriptor)
@@ -172,6 +198,8 @@ def test_windows_private_location_copy_and_export_preserve_root_acl(tmp_path: Pa
     _assert_windows_owner_ace(copy, protected=True)
     report = tmp_path / "report.pdf"
     write_export(report, b"synthetic report")
+    _assert_windows_owner_ace(report, protected=True)
+    write_export(report, b"replacement", replace_existing=True)
     _assert_windows_owner_ace(report, protected=True)
     assert subprocess.check_output(["icacls", str(tmp_path)], text=True) == root_acl_before
 

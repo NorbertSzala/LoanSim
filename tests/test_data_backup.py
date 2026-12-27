@@ -83,6 +83,15 @@ def test_manual_copy_retains_scenarios_templates_csv_and_comparison_state(
     assert copied.get_template(template.id) == template
     assert copied.get_rate_series(series.content_sha256) == series
     assert copied.get_comparison_set(comparison.id) == comparison
+    repo.save("Later", "#3355AA", "", sample_snapshot())
+    safety = restore_database(db, copy, expected_digest=validate_backup(copy))
+    restored = ScenarioRepository(db)
+    assert len(ScenarioRepository(safety).list_scenarios()) == 3
+    assert restored.list_scenarios() == copied.list_scenarios()
+    assert restored.get(first.id) == copied.get(first.id)
+    assert restored.get_template(template.id) == template
+    assert restored.get_rate_series(series.content_sha256) == series
+    assert restored.get_comparison_set(comparison.id) == comparison
 
 
 def test_corrupt_or_unrelated_backup_cannot_replace_live_database(tmp_path: Path) -> None:
@@ -229,11 +238,17 @@ def test_restore_rechecks_source_before_creating_safety_copy(
     backup_database(db, copy)
     expected = validate_backup(copy)
     original = backup_module._validate_snapshot
+    link = tmp_path / "replacement-link"
+    try:
+        link.symlink_to(db)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows token cannot create a symlink")
+        raise
 
     def switch_source(path: Path) -> None:
         original(path)
-        copy.unlink()
-        copy.symlink_to(db)
+        link.replace(copy)
 
     monkeypatch.setattr(backup_module, "_validate_snapshot", switch_source)
     with pytest.raises(ValueError, match="link"):
@@ -279,6 +294,25 @@ def test_regular_restore_source_through_linked_parent_is_permitted(tmp_path: Pat
     assert validate_backup(linked_parent / copy.name) == validate_backup(copy)
 
 
+def test_identical_replacement_after_validation_preserves_live_and_previous_safety_copy(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "history.sqlite3"
+    ScenarioRepository(db)
+    selected = tmp_path / "selected.sqlite3"
+    backup_database(db, selected)
+    safety = restore_database(db, selected)
+    before = db.read_bytes(), safety.read_bytes()
+    expected = validate_backup(selected)
+    replacement = tmp_path / "replacement"
+    shutil.copyfile(selected, replacement)
+    replacement.replace(selected)
+    with pytest.raises(ValueError, match="changed"):
+        restore_database(db, selected, expected_digest=expected)
+    assert (db.read_bytes(), safety.read_bytes()) == before
+    assert list(tmp_path.glob("history-before-restore-*")) == [safety]
+
+
 def test_changed_source_after_gui_validation_is_refused_before_safety_copy(
     tmp_path: Path,
 ) -> None:
@@ -296,8 +330,9 @@ def test_changed_source_after_gui_validation_is_refused_before_safety_copy(
     assert not list(tmp_path.glob("history-before-restore-*"))
 
 
+@pytest.mark.parametrize("use_symlink", (False, True), ids=("regular-file", "symlink"))
 def test_restore_uses_selected_file_when_path_is_swapped_during_sqlite_copy(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_symlink: bool
 ) -> None:
     db = tmp_path / "history.sqlite3"
     repo = ScenarioRepository(db)
@@ -318,9 +353,14 @@ def test_restore_uses_selected_file_when_path_is_swapped_during_sqlite_copy(
         parked = tmp_path / "selected-parked.sqlite3"
         selected.rename(parked)
         try:
-            selected.symlink_to(other)
+            if use_symlink:
+                selected.symlink_to(other)
+            else:
+                shutil.copyfile(other, selected)
         except (NotImplementedError, OSError):
             parked.rename(selected)
+            if not use_symlink:
+                raise
             pytest.skip("filesystem does not permit symlinks")
         try:
             switched = True
@@ -456,10 +496,13 @@ def test_private_location_migrates_existing_database_and_retains_original(
         assert stat.S_IMODE(safety[0].stat().st_mode) == 0o600
 
 
-def test_private_location_rejects_legacy_sidecar_without_moving_data(tmp_path: Path) -> None:
+@pytest.mark.parametrize("suffix", ("-journal", "-wal", "-shm"))
+def test_private_location_rejects_legacy_sidecar_without_moving_data(
+    tmp_path: Path, suffix: str
+) -> None:
     legacy = tmp_path / "history.sqlite3"
     ScenarioRepository(legacy)
-    sidecar = Path(f"{legacy}-journal")
+    sidecar = Path(f"{legacy}{suffix}")
     sidecar.write_bytes(b"potential recovery data")
 
     with pytest.raises(ValueError, match="sidecar"):

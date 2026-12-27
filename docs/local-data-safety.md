@@ -27,7 +27,13 @@ refused rather than claimed. `os.chmod` does not provide equivalent Windows ACL
 protection. For the normal application location, including a custom
 `LOANSIM_DATA_DIR`, the active database is kept in an owner-only
 `LoanSim-private/` subdirectory. Its inherited ACL also protects SQLite's
-sibling transaction journal. The configured root directory itself is not
+sibling transaction journal. The journal has an unprotected DACL with one
+inherited access-allowed ACE granting the current user full access. SQLite
+creates the journal with the token's default owner, whose SID can differ from
+the ACE's user SID. That owner retains the Windows right to change the DACL.
+Administrators are outside this protection boundary. LoanSim directly protects
+its own files and directories with one explicit full-access ACE for the current
+user, who must also own the object. The configured root directory itself is not
 changed. An explicitly injected database path used by tests or other callers
 must be placed in a private directory by that caller.
 
@@ -64,8 +70,9 @@ and rechecked before replacement. The file chooser returns the selected link
 path without resolving it first. The worker checks file identity when opening
 the source, copies bytes through that open handle into private staging, and
 validates SQLite only on the staged copy. Later path switches cannot redirect
-that copy to a different file. Validation binds SHA-256 of those source bytes
-to SHA-256 of the consistent SQLite snapshot. Restore compares both values,
+that copy to a different file. Validation binds the source file identity and
+SHA-256 of its bytes to SHA-256 of the consistent SQLite snapshot. Restore
+checks this fingerprint, including for a byte-identical replacement file,
 rechecks source identity and content, and refuses a changed source before making
 a safety copy. A final source and sidecar check precedes replacement; another
 process can still change a filesystem path after this check, but cannot change
